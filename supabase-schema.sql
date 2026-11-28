@@ -85,9 +85,15 @@ CREATE TRIGGER trg_properties_updated_at
 BEFORE UPDATE ON public.properties
 FOR EACH ROW EXECUTE FUNCTION update_properties_updated_at();
 
--- 4. ENABLE ROW LEVEL SECURITY (RLS)
+-- 4. ENABLE ROW LEVEL SECURITY (RLS) & GRANTS
 ALTER TABLE public.properties ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.inquiries ENABLE ROW LEVEL SECURITY;
+
+-- Grant schema and table access to API roles
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON TABLE public.properties TO anon, authenticated, service_role;
+GRANT ALL ON TABLE public.inquiries TO anon, authenticated, service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
 
 -- Clean existing policies if re-running
 DROP POLICY IF EXISTS "Public properties are viewable by everyone" ON public.properties;
