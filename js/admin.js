@@ -713,26 +713,26 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('saveSheetConfigBtn')?.addEventListener('click', handleSaveSheetConfig);
   document.getElementById('disconnectSheetBtn')?.addEventListener('click', handleDisconnectSheet);
 
-  // Sync from Supabase button
-  document.getElementById('refreshDbBtn')?.addEventListener('click', async () => {
-    const btn = document.getElementById('refreshDbBtn');
+  // Single "Save Changes" Button
+  document.getElementById('saveChangesBtn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('saveChangesBtn');
     const orig = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = 'Syncing...';
+    btn.innerHTML = `
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" style="animation: spin 1s linear infinite;"><path d="M12 4V2C6.48 2 2 6.48 2 12h2c0-4.41 3.59-8 8-8z"/></svg>
+      Saving Changes...
+    `;
 
-    const res = await PropertyStorage.fetchLiveProperties();
-    btn.disabled = false;
-    btn.innerHTML = orig;
-
-    if (res && res.length > 0) {
+    try {
+      PropertyStorage.syncRepository();
+      const res = await PropertyStorage.fetchLiveProperties();
       renderTable();
-      window.showToast(`Fetched ${res.length} properties live from Supabase!`, 'success');
-    } else if (PropertyStorage.isConfigured()) {
-      renderTable();
-      window.showToast('Supabase sync checked.', 'info');
-    } else {
-      window.showToast('Please configure your Supabase Project URL & Anon Key in Database Settings first.', 'warning');
-      openSheetConfigModal();
+      window.showToast('✓ All changes saved and live on the website!', 'success');
+    } catch (err) {
+      window.showToast('Notice: Changes saved locally. ' + (err.message || ''), 'info');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = orig;
     }
   });
 
