@@ -55,25 +55,21 @@ function initContactForm() {
     `;
 
     const payload = {
-      action: 'submitInquiry',
+      type: 'contact_message',
       name: name,
       phone: phone,
       email: email,
-      interest: interest || 'General Property Assistance',
-      message: message,
+      message: `${interest ? `[Interest: ${interest}] ` : ''}${message}`,
       _subject: `New Contact Enquiry: ${name} (${interest || 'General'})`,
       _template: 'table',
       _captcha: 'false'
     };
 
-    // 1. Google Apps Script live database & email
-    const sheetApiUrl = window.PropertyStorage ? window.PropertyStorage.getSheetApiUrl() : '';
-    if (sheetApiUrl) {
-      fetch(sheetApiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      }).catch(err => console.warn('[Stallion] Contact sheet error:', err));
+    // 1. Save permanently to Supabase inquiries database
+    if (window.PropertyStorage && typeof window.PropertyStorage.saveInquiry === 'function') {
+      window.PropertyStorage.saveInquiry(payload).catch(err => {
+        console.warn('[Stallion] Supabase contact save error:', err);
+      });
     }
 
     // 2. Direct to Gmail via FormSubmit

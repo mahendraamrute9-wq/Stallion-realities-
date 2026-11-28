@@ -371,7 +371,7 @@ function initDetailsEnquiryForm(prop) {
     }
 
     const payload = {
-      action: 'tourRequest',
+      type: 'tour_request',
       name: name,
       phone: phone,
       notes: note,
@@ -385,17 +385,14 @@ function initDetailsEnquiryForm(prop) {
       _captcha: 'false'
     };
 
-    // 1. Send to Google Sheets live database backend (which also sends email alert)
-    const sheetApiUrl = window.PropertyStorage ? window.PropertyStorage.getSheetApiUrl() : '';
-    if (sheetApiUrl) {
-      fetch(sheetApiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      }).catch(err => console.warn('[Stallion] Sheet tour request error:', err));
+    // 1. Save permanently to Supabase inquiries database
+    if (window.PropertyStorage && typeof window.PropertyStorage.saveInquiry === 'function') {
+      window.PropertyStorage.saveInquiry(payload).catch(err => {
+        console.warn('[Stallion] Supabase inquiry save error:', err);
+      });
     }
 
-    // 2. Send directly to stallionrealities2026@gmail.com via FormSubmit
+    // 2. Send email directly to stallionrealities2026@gmail.com via FormSubmit
     try {
       await fetch('https://formsubmit.co/ajax/stallionrealities2026@gmail.com', {
         method: 'POST',

@@ -1,7 +1,7 @@
 /**
  * ==============================================================================
  * STALLION REALTIES - ADMIN DASHBOARD CONTROLLER
- * Full CRUD, Image FileReader Uploads, Live Metrics & Security
+ * Full CRUD, Supabase Database & Storage Integration, Live Metrics & Security
  * ==============================================================================
  */
 
@@ -45,8 +45,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const addPreviewStrip = document.getElementById('additionalImagesPreviewStrip');
 
   /* ==========================================================================
-     IMAGE RESIZING & FILEREADER HELPER
-     Scales down high-res camera photos to avoid exceeding localStorage quota
+     IMAGE RESIZING & FILEREADER FALLBACK
      ========================================================================== */
   function fileToDataUrl(file, maxWidth = 1200, quality = 0.85) {
     return new Promise((resolve, reject) => {
@@ -54,12 +53,10 @@ document.addEventListener('DOMContentLoaded', () => {
       reader.onload = (e) => {
         const img = new Image();
         img.onload = () => {
-          // If image is already reasonably sized, return directly
           if (img.width <= maxWidth && img.height <= maxWidth) {
             resolve(e.target.result);
             return;
           }
-          // Scale down via canvas
           const ratio = Math.min(maxWidth / img.width, maxWidth / img.height);
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(img.width * ratio);
@@ -74,6 +71,24 @@ document.addEventListener('DOMContentLoaded', () => {
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
+  }
+
+  /**
+   * Upload image to Supabase Storage if configured; otherwise fallback to data URL
+   */
+  async function processImageUpload(file, folder = 'properties') {
+    if (PropertyStorage.isConfigured()) {
+      try {
+        const res = await PropertyStorage.uploadImage(file, folder);
+        if (res && res.url) {
+          return res.url;
+        }
+      } catch (err) {
+        console.warn('[Stallion] Supabase Storage upload failed, using local format:', err);
+        window.showToast('Note: Supabase Storage upload error (' + err.message + '). Using local photo preview.', 'warning');
+      }
+    }
+    return await fileToDataUrl(file);
   }
 
   /* ==========================================================================
@@ -110,7 +125,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const purposeVal = purposeFilter?.value || 'all';
 
     const filtered = all.filter(p => {
-      // Query search
       if (query) {
         const matchTitle = (p.title || '').toLowerCase().includes(query);
         const matchLoc = (p.location || '').toLowerCase().includes(query);
@@ -118,12 +132,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!matchTitle && !matchLoc && !matchId) return false;
       }
 
-      // Status filter
       if (statusVal !== 'all') {
         if ((p.availability || '').toLowerCase() !== statusVal.toLowerCase()) return false;
       }
 
-      // Purpose filter
       if (purposeVal !== 'all') {
         if ((p.purpose || '').toLowerCase() !== purposeVal.toLowerCase()) return false;
       }
@@ -149,86 +161,100 @@ document.addEventListener('DOMContentLoaded', () => {
       let availClass = 'badge-avail-available';
       if (avail.toLowerCase() === 'sold') availClass = 'badge-avail-sold';
       else if (avail.toLowerCase() === 'rented') availClass = 'badge-avail-rented';
-      else if (avail.toLowerCase() === 'coming soon') availClass = 'badge-avail-coming-soon';
+      else if (avail.toLowerCase() === 'coming soon') availClass = 'badge-avail-coming';
 
-      const thumbUrl = p.mainImage || (p.images && p.images[0]) || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=120&q=80';
-      const unit = p.areaUnit || 'sq. ft.';
+      const purposeClass = (p.purpose && p.purpose.toLowerCase().includes('rent')) 
+        ? 'badge-purpose-rent' 
+        : 'badge-purpose-sale';
 
-      // Confidential Owner details display
-      const ownerName = p.ownerName || '—';
-      const ownerPhone = p.ownerPhone ? `<a href="tel:${p.ownerPhone}" style="color: var(--gold-light); text-decoration: none; font-weight: 600;">${p.ownerPhone}</a>` : '<span style="color: var(--text-muted); font-size: 0.78rem;">Not set</span>';
-      const ownerWa = p.ownerPhone ? `<a href="https://wa.me/${p.ownerPhone.replace(/[^0-9]/g, '')}" target="_blank" rel="noopener" style="color: #25d366; margin-left: 6px; text-decoration: none;" title="Chat with Owner on WhatsApp">💬</a>` : '';
+      const isSampleBadge = p.isSample 
+        ? '<span style="font-size: 0.68rem; background: rgba(255,255,255,0.08); padding: 1px 6px; border-radius: 3px; color: var(--text-muted); margin-left: 6px;">Sample</span>' 
+        : '<span style="font-size: 0.68rem; background: rgba(16, 185, 129, 0.2); padding: 1px 6px; border-radius: 3px; color: var(--accent-green); margin-left: 6px;">Live</span>';
+
+      const photoUrl = p.mainImage || (p.images && p.images[0]) || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=400&q=80';
+
+      const ownerDetailsHtml = (p.ownerName || p.ownerPhone || p.ownerEmail || p.ownerNotes) ? `
+        <div style="font-size: 0.82rem; line-height: 1.35; color: #fff;">
+          <strong>${p.ownerName || 'Confidential Owner'}</strong>
+          ${p.ownerPhone ? `<div style="color: var(--gold-light); font-size: 0.78rem;"><a href="tel:${p.ownerPhone}" style="color: inherit; text-decoration: none;">${p.ownerPhone}</a></div>` : ''}
+          ${p.ownerEmail ? `<div style="color: var(--text-muted); font-size: 0.74rem;">${p.ownerEmail}</div>` : ''}
+          ${p.ownerNotes ? `<div style="color: #cbd5e1; font-style: italic; font-size: 0.72rem; margin-top: 3px; max-width: 170px;">"${p.ownerNotes}"</div>` : ''}
+        </div>
+      ` : `
+        <span style="font-size: 0.75rem; color: var(--text-muted); font-style: italic;">Not added</span>
+      `;
 
       return `
-        <tr data-id="${p.id}">
+        <tr>
           <td>
-            <img src="${thumbUrl}" alt="${p.title}" class="table-prop-thumb" loading="lazy" />
-          </td>
-          <td>
-            <div class="table-prop-info">
-              <span class="table-prop-title">${p.title}</span>
-              <span class="table-prop-meta">ID: ${p.id} &bull; ${p.location}</span>
+            <div class="prop-thumb" style="width: 58px; height: 42px; border-radius: 4px; overflow: hidden; background: #000;">
+              <img src="${photoUrl}" alt="${p.title}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=400&q=80'" />
             </div>
           </td>
-          <td><span class="badge badge-type">${p.type}</span></td>
-          <td><strong style="color: #fff;">${p.purpose}</strong></td>
-          <td><span style="color: var(--gold-light); font-weight: 700;">${p.priceDisplay}</span></td>
-          <td>${p.area} ${unit}</td>
-          <td><span class="badge ${availClass}">${avail}</span></td>
-          <td style="background: rgba(212, 175, 55, 0.03); border-left: 1px solid rgba(212, 175, 55, 0.15); border-right: 1px solid rgba(212, 175, 55, 0.15);">
-            <div style="font-size: 0.88rem; font-weight: 600; color: #fff;">${ownerName}</div>
-            <div style="font-size: 0.82rem; margin-top: 2px;">
-              ${ownerPhone} ${ownerWa}
+          <td>
+            <div style="font-weight: 600; color: #fff; font-size: 0.95rem; display: flex; align-items: center;">
+              ${p.title}
+              ${isSampleBadge}
             </div>
-            ${p.ownerNotes ? `<div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${p.ownerNotes}">📝 ${p.ownerNotes}</div>` : ''}
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
+              ${p.location} &bull; <span style="font-family: monospace; color: var(--gold-light);">Ref: ${p.id}</span>
+            </div>
           </td>
-          <td style="text-align: right;">
-              <button class="btn-action btn-share-row share-btn" data-id="${p.id}" title="Share Listing" style="color: var(--gold-light); border-color: rgba(212, 175, 55, 0.4);">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92c0-1.61-1.31-2.92-2.92-2.92z"/></svg>
-                Share
-              </button>
-
-              <button class="btn-action btn-edit edit-btn" data-id="${p.id}" title="Edit Listing">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
-                Edit
-              </button>
-
-              <button class="btn-action btn-delete delete-btn" data-id="${p.id}" data-title="${p.title}" title="Delete Listing">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-                Delete
-              </button>
-
-              <a href="property-details.html?id=${p.id}" target="_blank" class="btn-action btn-view-live" title="View Listing Live">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+          <td>
+            <span style="font-size: 0.85rem; color: var(--text-secondary);">${p.type}</span>
+          </td>
+          <td>
+            <span class="badge ${purposeClass}">${p.purpose}</span>
+          </td>
+          <td>
+            <strong style="color: var(--gold-primary); font-size: 0.95rem;">${p.priceDisplay}</strong>
+          </td>
+          <td>
+            <span style="font-size: 0.85rem; color: var(--text-secondary);">${p.area} ${p.areaUnit}</span>
+          </td>
+          <td>
+            <span class="badge ${availClass}">${avail}</span>
+          </td>
+          <td style="background: rgba(212, 175, 55, 0.03); border-left: 1px solid rgba(212, 175, 55, 0.15); border-right: 1px solid rgba(212, 175, 55, 0.15); padding: 8px 12px;">
+            ${ownerDetailsHtml}
+          </td>
+          <td>
+            <div class="action-btn-group" style="justify-content: flex-end;">
+              <!-- View on public site -->
+              <a href="property-details.html?id=${p.id}" target="_blank" class="action-btn" title="View Property Page">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
               </a>
+
+              <!-- Edit Listing -->
+              <button class="action-btn edit-btn" data-id="${p.id}" title="Edit Listing Details">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+              </button>
+
+              <!-- Delete Listing -->
+              <button class="action-btn delete-btn" data-id="${p.id}" data-title="${encodeURIComponent(p.title)}" title="Delete Listing">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+              </button>
             </div>
           </td>
         </tr>
       `;
     }).join('');
 
-    // Attach row button listeners
-    document.querySelectorAll('.share-btn').forEach(b => {
-      b.addEventListener('click', () => {
-        if (window.PropertyShare) {
-          window.PropertyShare.open(b.dataset.id);
-        }
+    // Attach row button events
+    tableBody.querySelectorAll('.edit-btn').forEach(btn => {
+      btn.addEventListener('click', () => openEditModal(btn.dataset.id));
+    });
+
+    tableBody.querySelectorAll('.delete-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        openDeleteModal(btn.dataset.id, decodeURIComponent(btn.dataset.title));
       });
-    });
-
-    document.querySelectorAll('.edit-btn').forEach(b => {
-      b.addEventListener('click', () => openEditModal(b.dataset.id));
-    });
-
-    document.querySelectorAll('.delete-btn').forEach(b => {
-      b.addEventListener('click', () => openDeleteModal(b.dataset.id, b.dataset.title));
     });
   }
 
   /* ==========================================================================
-     IMAGE UPLOAD INTERFACES (MAIN & ADDITIONAL)
+     IMAGE UPLOAD CONTROLS & PREVIEWS
      ========================================================================== */
-  // Main Image Click Trigger
   if (mainDropzone) {
     mainDropzone.addEventListener('click', () => mainFileInput.click());
   }
@@ -237,11 +263,22 @@ document.addEventListener('DOMContentLoaded', () => {
     mainFileInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
+
+      const origText = mainDropzone.querySelector('div')?.textContent || '';
+      if (mainDropzone.querySelector('div')) {
+        mainDropzone.querySelector('div').textContent = 'Uploading to Supabase Storage...';
+      }
+
       try {
-        const dataUrl = await fileToDataUrl(file);
-        setMainImage(dataUrl);
+        const uploadedUrl = await processImageUpload(file, 'properties/main');
+        setMainImage(uploadedUrl);
+        if (mainUrlInput) mainUrlInput.value = uploadedUrl.startsWith('data:') ? '' : uploadedUrl;
       } catch (err) {
-        alert('Could not read image file.');
+        alert('Could not process main image file.');
+      } finally {
+        if (mainDropzone.querySelector('div')) {
+          mainDropzone.querySelector('div').textContent = 'Click or Drag to Upload Main Photo';
+        }
       }
     });
   }
@@ -261,7 +298,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Additional Gallery Images Trigger
   if (addDropzone) {
     addDropzone.addEventListener('click', () => addFileInput.click());
   }
@@ -269,16 +305,24 @@ document.addEventListener('DOMContentLoaded', () => {
   if (addFileInput) {
     addFileInput.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files);
+      if (files.length === 0) return;
+
+      const labelEl = addDropzone.querySelector('div');
+      const origText = labelEl ? labelEl.textContent : '';
+      if (labelEl) labelEl.textContent = `Uploading ${files.length} photo(s) to Supabase Storage...`;
+
       for (const file of files) {
         try {
-          const dataUrl = await fileToDataUrl(file);
-          currentAdditionalImages.push(dataUrl);
+          const uploadedUrl = await processImageUpload(file, 'properties/gallery');
+          currentAdditionalImages.push(uploadedUrl);
         } catch (err) {
           console.warn('Skipped unreadable photo:', file.name);
         }
       }
+
+      if (labelEl) labelEl.textContent = 'Click to Select Multiple Gallery Photos';
       renderAdditionalImagesPreview();
-      addFileInput.value = ''; // reset so same files can be re-added
+      addFileInput.value = '';
     });
   }
 
@@ -308,11 +352,12 @@ document.addEventListener('DOMContentLoaded', () => {
     propForm.reset();
     document.getElementById('propId').value = '';
     document.getElementById('modalTitle').textContent = 'Add New Property Listing';
-    document.getElementById('propFeatured').checked = true; // Automatically feature on home page
+    document.getElementById('propFeatured').checked = true;
     currentMainImage = '';
     currentAdditionalImages = [];
     if (mainPreviewWrap) mainPreviewWrap.style.display = 'none';
     if (mainPreviewImg) mainPreviewImg.src = '';
+    if (mainUrlInput) mainUrlInput.value = '';
     renderAdditionalImagesPreview();
     propModal.classList.add('open');
   }
@@ -367,8 +412,8 @@ document.addEventListener('DOMContentLoaded', () => {
     propModal.classList.remove('open');
   }
 
-  // Handle Form Submit (Save Listing)
-  propForm.addEventListener('submit', (e) => {
+  // Handle Form Submit (CREATE / UPDATE)
+  propForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
     const title = document.getElementById('propTitle').value.trim();
@@ -394,20 +439,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const ownerEmail = document.getElementById('propOwnerEmail').value.trim();
     const ownerNotes = document.getElementById('propOwnerNotes').value.trim();
 
-    // Fallback display price if user left it blank
+    // Fallback display price
     if (!priceDisplay) {
       priceDisplay = purpose === 'For Rent' 
-        ? `₹${price.toLocaleString()} / month`
-        : `₹${price.toLocaleString()}`;
+        ? `₹${price.toLocaleString('en-IN')} / month`
+        : `₹${price.toLocaleString('en-IN')}`;
     }
 
-    // Parse features list
+    // Parse features
     const features = featuresRaw
       .split(',')
       .map(f => f.trim())
       .filter(f => f.length > 0);
 
-    // Fallback main image if none selected
+    // Fallback main image
     const mainImg = currentMainImage || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80';
     const allImages = [mainImg, ...currentAdditionalImages];
 
@@ -435,25 +480,32 @@ document.addEventListener('DOMContentLoaded', () => {
       images: allImages,
       whatsappNumber: whatsapp || '919925027051',
       featured,
-      // Owner Confidential Details
       ownerName,
       ownerPhone,
       ownerEmail,
       ownerNotes
     };
 
-    const savedProp = PropertyStorage.save(propData);
-    closeModal();
-    window.showToast(`Property "${title}" saved successfully!`, 'success');
-    renderTable();
+    const saveBtn = document.getElementById('savePropertyBtn');
+    const origBtnText = saveBtn ? saveBtn.innerHTML : 'Save Property Listing';
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = 'Saving to Supabase...';
+    }
 
-    // If Google Sheet database is connected, push asynchronously
-    if (PropertyStorage.getSheetApiUrl()) {
-      PropertyStorage.saveToCloud(savedProp, 'Stallion@2026').then(res => {
-        if (res && res.success) {
-          console.log('[Stallion] Live database updated for property:', savedProp.id);
-        }
-      }).catch(err => console.warn('[Stallion] Background cloud save error:', err));
+    try {
+      await PropertyStorage.save(propData);
+      closeModal();
+      window.showToast(`Property "${title}" saved successfully to Supabase!`, 'success');
+      renderTable();
+    } catch (saveErr) {
+      console.error('[Stallion] Save listing error:', saveErr);
+      window.showToast('Error saving listing to Supabase: ' + (saveErr.message || saveErr), 'error');
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = origBtnText;
+      }
     }
   });
 
@@ -463,7 +515,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function openDeleteModal(id, title) {
     pendingDeleteId = id;
     document.getElementById('deleteModalMsg').textContent = 
-      `Are you sure you want to permanently delete "${title}" (Ref ID: ${id})? It will be removed from all website pages.`;
+      `Are you sure you want to permanently delete "${title}" (Ref ID: ${id})? This will delete it permanently from Supabase and remove it from all public pages.`;
     deleteModal.classList.add('open');
   }
 
@@ -472,22 +524,26 @@ document.addEventListener('DOMContentLoaded', () => {
     pendingDeleteId = null;
   }
 
-  document.getElementById('confirmDeleteBtn')?.addEventListener('click', () => {
-    if (pendingDeleteId) {
-      const idToDelete = pendingDeleteId;
-      PropertyStorage.delete(idToDelete);
-      closeDeleteModal();
-      window.showToast('Listing removed successfully.', 'success');
-      renderTable();
+  document.getElementById('confirmDeleteBtn')?.addEventListener('click', async () => {
+    if (!pendingDeleteId) return;
+    const idToDelete = pendingDeleteId;
 
-      // If Google Sheet database is connected, delete from cloud
-      if (PropertyStorage.getSheetApiUrl()) {
-        PropertyStorage.deleteFromCloud(idToDelete, 'Stallion@2026').then(res => {
-          if (res && res.success) {
-            console.log('[Stallion] Live database deleted property:', idToDelete);
-          }
-        }).catch(err => console.warn('[Stallion] Background cloud delete error:', err));
-      }
+    const delBtn = document.getElementById('confirmDeleteBtn');
+    const origText = delBtn.innerHTML;
+    delBtn.disabled = true;
+    delBtn.innerHTML = 'Deleting...';
+
+    try {
+      await PropertyStorage.delete(idToDelete);
+      closeDeleteModal();
+      window.showToast('Listing removed from Supabase and website successfully.', 'success');
+      renderTable();
+    } catch (err) {
+      console.error('[Stallion] Delete error:', err);
+      window.showToast('Error deleting property from database: ' + (err.message || err), 'error');
+    } finally {
+      delBtn.disabled = false;
+      delBtn.innerHTML = origText;
     }
   });
 
@@ -524,10 +580,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   /* ==========================================================================
-     GOOGLE SHEETS LIVE DATABASE CONTROLLER
+     SUPABASE DATABASE SETUP & SETTINGS MODAL
      ========================================================================== */
   const sheetModal = document.getElementById('sheetConfigModal');
-  const sheetUrlInput = document.getElementById('sheetApiUrlInput');
+  const supabaseUrlInput = document.getElementById('supabaseUrlInput');
+  const supabaseAnonKeyInput = document.getElementById('supabaseAnonKeyInput');
   const sheetStatusEl = document.getElementById('sheetConfigStatus');
   const liveSyncDot = document.getElementById('liveSyncStatusDot');
   const liveSyncText = document.getElementById('liveSyncStatusText');
@@ -535,18 +592,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const disconnectBtn = document.getElementById('disconnectSheetBtn');
 
   function updateDatabaseBannerStatus() {
-    const currentUrl = PropertyStorage.getSheetApiUrl();
-    if (currentUrl) {
+    const isConfigured = PropertyStorage.isConfigured();
+    if (isConfigured) {
       if (liveSyncDot) liveSyncDot.style.background = 'var(--accent-green)';
       if (liveSyncText) {
-        liveSyncText.innerHTML = '<strong>Live Database Sync:</strong> <span style="color: var(--accent-green);">&#10003; Connected &amp; Live</span> &bull; Host: GitHub Pages';
+        liveSyncText.innerHTML = '<strong>Supabase Database:</strong> <span style="color: var(--accent-green);">&#10003; Connected &amp; Live</span>';
       }
-      if (configBtnText) configBtnText.textContent = 'Database Connected';
+      if (configBtnText) configBtnText.textContent = 'Database Settings';
       if (disconnectBtn) disconnectBtn.style.display = 'inline-block';
     } else {
       if (liveSyncDot) liveSyncDot.style.background = '#f59e0b';
       if (liveSyncText) {
-        liveSyncText.innerHTML = '<strong>Live Database:</strong> <span style="color: #f59e0b;">Ready to Connect</span> &bull; Host: GitHub Pages';
+        liveSyncText.innerHTML = '<strong>Supabase Database:</strong> <span style="color: #f59e0b;">Ready to Connect</span>';
       }
       if (configBtnText) configBtnText.textContent = 'Connect Database';
       if (disconnectBtn) disconnectBtn.style.display = 'none';
@@ -555,19 +612,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function openSheetConfigModal() {
     if (!sheetModal) return;
-    if (sheetUrlInput) {
-      sheetUrlInput.value = PropertyStorage.getSheetApiUrl();
-    }
+    const { url, anonKey } = PropertyStorage.getSupabaseConfig();
+    if (supabaseUrlInput) supabaseUrlInput.value = url;
+    if (supabaseAnonKeyInput) supabaseAnonKeyInput.value = anonKey;
+
     if (sheetStatusEl) {
       sheetStatusEl.style.display = 'none';
       sheetStatusEl.textContent = '';
     }
-    const currentUrl = PropertyStorage.getSheetApiUrl();
     if (disconnectBtn) {
-      disconnectBtn.style.display = currentUrl ? 'inline-block' : 'none';
+      disconnectBtn.style.display = PropertyStorage.isConfigured() ? 'inline-block' : 'none';
     }
     sheetModal.classList.add('open');
-    if (sheetUrlInput) setTimeout(() => sheetUrlInput.focus(), 150);
+    if (supabaseUrlInput) setTimeout(() => supabaseUrlInput.focus(), 150);
   }
 
   function closeSheetConfigModal() {
@@ -594,44 +651,47 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function handleTestConnection() {
-    const url = (sheetUrlInput?.value || '').trim();
-    if (!url) {
-      showSheetStatus('Please enter your Google Apps Script Web App URL first.', false);
+    const url = (supabaseUrlInput?.value || '').trim();
+    const anonKey = (supabaseAnonKeyInput?.value || '').trim();
+
+    if (!url || !anonKey) {
+      showSheetStatus('Please enter both Supabase Project URL and Public Anon Key.', false);
       return;
     }
-    showSheetStatus('Testing connection to Google Sheets...', 'info');
-    const res = await PropertyStorage.testConnection(url);
+
+    showSheetStatus('Testing connection to Supabase...', 'info');
+    const res = await PropertyStorage.testConnection(url, anonKey);
     if (res.success) {
-      showSheetStatus('✓ Connection successful! ' + res.message, true);
+      showSheetStatus('✓ ' + res.message, true);
     } else {
       showSheetStatus('Connection failed: ' + res.message, false);
     }
   }
 
   async function handleSaveSheetConfig() {
-    const url = (sheetUrlInput?.value || '').trim();
-    if (!url) {
-      PropertyStorage.setSheetApiUrl('');
+    const url = (supabaseUrlInput?.value || '').trim();
+    const anonKey = (supabaseAnonKeyInput?.value || '').trim();
+
+    if (!url || !anonKey) {
+      PropertyStorage.setSupabaseConfig('', '');
       updateDatabaseBannerStatus();
       closeSheetConfigModal();
-      window.showToast('Live database disconnected.', 'info');
+      window.showToast('Supabase configuration cleared.', 'info');
       return;
     }
 
     showSheetStatus('Verifying & connecting...', 'info');
-    const res = await PropertyStorage.testConnection(url);
+    const res = await PropertyStorage.testConnection(url, anonKey);
     if (!res.success) {
-      showSheetStatus('Could not verify endpoint: ' + res.message + '. Please ensure Web App access is set to "Anyone".', false);
+      showSheetStatus('Could not verify credentials: ' + res.message, false);
       return;
     }
 
-    PropertyStorage.setSheetApiUrl(url);
+    await PropertyStorage.setSupabaseConfig(url, anonKey);
     updateDatabaseBannerStatus();
-    showSheetStatus('✓ Connected! Google Sheet is now your active live database.', true);
-    window.showToast('Google Sheet database connected successfully!', 'success');
-    
-    // Trigger background fetch to get existing items
-    PropertyStorage.fetchLiveProperties();
+    showSheetStatus('✓ Connected! Supabase is now your active live database.', true);
+    window.showToast('Supabase connected successfully!', 'success');
+    renderTable();
 
     setTimeout(() => {
       closeSheetConfigModal();
@@ -639,11 +699,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function handleDisconnectSheet() {
-    if (confirm('Disconnect Google Sheets live database?')) {
-      PropertyStorage.setSheetApiUrl('');
+    if (confirm('Clear Supabase configuration and disconnect?')) {
+      PropertyStorage.setSupabaseConfig('', '');
       updateDatabaseBannerStatus();
       closeSheetConfigModal();
-      window.showToast('Live database disconnected.', 'info');
+      window.showToast('Supabase disconnected.', 'info');
     }
   }
 
@@ -653,173 +713,39 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('saveSheetConfigBtn')?.addEventListener('click', handleSaveSheetConfig);
   document.getElementById('disconnectSheetBtn')?.addEventListener('click', handleDisconnectSheet);
 
+  // Sync from Supabase button
+  document.getElementById('refreshDbBtn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('refreshDbBtn');
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = 'Syncing...';
+
+    const res = await PropertyStorage.fetchLiveProperties();
+    btn.disabled = false;
+    btn.innerHTML = orig;
+
+    if (res && res.length > 0) {
+      renderTable();
+      window.showToast(`Fetched ${res.length} properties live from Supabase!`, 'success');
+    } else if (PropertyStorage.isConfigured()) {
+      renderTable();
+      window.showToast('Supabase sync checked.', 'info');
+    } else {
+      window.showToast('Please configure your Supabase Project URL & Anon Key in Database Settings first.', 'warning');
+      openSheetConfigModal();
+    }
+  });
+
   // Initialize banner status
   updateDatabaseBannerStatus();
-
-  /* ==========================================================================
-     MODAL CONTROLS: PASSWORD-CONFIRMED LIVE WEBSITE SYNC
-     ========================================================================== */
-  const liveSyncModal = document.getElementById('liveSyncModal');
-  const liveSyncPassInput = document.getElementById('liveSyncPasswordInput');
-  const liveSyncPromptSection = document.getElementById('liveSyncPromptSection');
-  const liveSyncSuccessSection = document.getElementById('liveSyncSuccessSection');
-  const liveSyncErrorMsg = document.getElementById('liveSyncErrorMsg');
-  const liveSyncModalFooter = document.getElementById('liveSyncModalFooter');
-  const liveSyncUrlInput = document.getElementById('liveSyncUrlInput');
-  const waLiveSyncBtn = document.getElementById('waLiveSyncBtn');
-
-  function openLiveSyncModal() {
-    if (!liveSyncModal) return;
-    if (liveSyncPassInput) liveSyncPassInput.value = '';
-    if (liveSyncErrorMsg) {
-      liveSyncErrorMsg.style.display = 'none';
-      liveSyncErrorMsg.textContent = '';
-    }
-    if (liveSyncPromptSection) liveSyncPromptSection.style.display = 'block';
-    if (liveSyncSuccessSection) liveSyncSuccessSection.style.display = 'none';
-    if (liveSyncModalFooter) liveSyncModalFooter.style.display = 'flex';
-    liveSyncModal.classList.add('open');
-    if (liveSyncPassInput) setTimeout(() => liveSyncPassInput.focus(), 150);
-  }
-
-  function closeLiveSyncModal() {
-    if (liveSyncModal) liveSyncModal.classList.remove('open');
-  }
-
-  async function executeLiveSync() {
-    const enteredPass = (liveSyncPassInput?.value || '').trim();
-    if (!enteredPass) {
-      if (liveSyncErrorMsg) {
-        liveSyncErrorMsg.textContent = 'Please enter your admin password.';
-        liveSyncErrorMsg.style.display = 'block';
-      }
-      return;
-    }
-
-    // Verify password with AuthManager (matches admin login credentials)
-    const isValid = await AuthManager.verifyPassword(enteredPass);
-    if (!isValid) {
-      if (liveSyncErrorMsg) {
-        liveSyncErrorMsg.textContent = 'Incorrect admin password. Please try again.';
-        liveSyncErrorMsg.style.display = 'block';
-      }
-      return;
-    }
-
-    const confirmBtn = document.getElementById('confirmLiveSyncBtn');
-    const origBtnText = confirmBtn ? confirmBtn.innerHTML : '';
-    if (confirmBtn) {
-      confirmBtn.disabled = true;
-      confirmBtn.textContent = 'Syncing Live Database...';
-    }
-
-    const hasCloud = Boolean(PropertyStorage.getSheetApiUrl());
-    let cloudSynced = false;
-    let cloudMessage = '';
-
-    if (hasCloud) {
-      try {
-        const cloudRes = await PropertyStorage.syncAllToCloud(enteredPass);
-        if (cloudRes && cloudRes.success) {
-          cloudSynced = true;
-          cloudMessage = cloudRes.message;
-        } else {
-          cloudMessage = cloudRes ? cloudRes.message : 'Cloud sync response error';
-        }
-      } catch (cloudErr) {
-        cloudMessage = cloudErr.toString();
-      }
-    }
-
-    // Save/update mirror in local storage
-    PropertyStorage.syncRepository();
-
-    if (confirmBtn) {
-      confirmBtn.disabled = false;
-      confirmBtn.innerHTML = origBtnText;
-    }
-
-    // Permanent clean website link
-    const isLive = typeof window !== 'undefined' && window.location.hostname.includes('github.io');
-    const catalogUrl = isLive 
-      ? 'https://mahendraamrute9-wq.github.io/Stallion-realities-/'
-      : PropertyStorage.getCatalogShareUrl('index.html');
-
-    // Show success view
-    if (liveSyncPromptSection) liveSyncPromptSection.style.display = 'none';
-    if (liveSyncModalFooter) liveSyncModalFooter.style.display = 'none';
-    if (liveSyncSuccessSection) liveSyncSuccessSection.style.display = 'block';
-
-    const successDetails = document.getElementById('liveSyncSuccessDetails');
-    if (successDetails) {
-      if (cloudSynced) {
-        successDetails.innerHTML = `All <strong>${PropertyStorage.getAll().length}</strong> properties are synchronized live to your Google Sheet database! All website visitors will see them immediately on your permanent link.`;
-      } else if (hasCloud) {
-        successDetails.innerHTML = `Local sync complete. (Cloud notice: ${cloudMessage}). Downloaded properties-data.js backup.`;
-      } else {
-        successDetails.innerHTML = `All properties saved locally and backup downloaded. To push directly to live website visitors without GitHub tokens, connect your Google Sheet in <strong>Database Settings</strong>!`;
-      }
-    }
-
-    if (liveSyncUrlInput) {
-      liveSyncUrlInput.value = catalogUrl;
-    }
-
-    if (waLiveSyncBtn) {
-      const waText = encodeURIComponent(
-        `Explore the verified luxury properties from Stallion Realties Ahmedabad:\n\n${catalogUrl}`
-      );
-      waLiveSyncBtn.href = `https://wa.me/919925027051?text=${waText}`;
-    }
-
-    updateDatabaseBannerStatus();
-
-    // Auto-copy permanent link to clipboard
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(catalogUrl).then(() => {
-        window.showToast('Live Sync Complete! Website link copied to clipboard.', 'success');
-      }).catch(() => {
-        window.showToast('Live Sync Complete!', 'success');
-      });
-    } else {
-      window.showToast('Live Sync Complete!', 'success');
-    }
-  }
-
-  document.getElementById('openLiveSyncBtn')?.addEventListener('click', openLiveSyncModal);
-  document.getElementById('closeLiveSyncModalBtn')?.addEventListener('click', closeLiveSyncModal);
-  document.getElementById('cancelLiveSyncModalBtn')?.addEventListener('click', closeLiveSyncModal);
-  document.getElementById('confirmLiveSyncBtn')?.addEventListener('click', executeLiveSync);
-
-  // Allow pressing Enter in password input to submit
-  liveSyncPassInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      executeLiveSync();
-    }
-  });
-
-  // Copy live sync url button in modal
-  document.getElementById('copyLiveSyncUrlBtn')?.addEventListener('click', () => {
-    if (liveSyncUrlInput) {
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(liveSyncUrlInput.value).then(() => {
-          window.showToast('Copied website link to clipboard!', 'success');
-        });
-      } else {
-        liveSyncUrlInput.select();
-        document.execCommand('copy');
-        window.showToast('Copied website link to clipboard!', 'success');
-      }
-    }
-  });
 
   // Share Website Link (permanent URL)
   document.getElementById('shareWebsiteLinkBtn')?.addEventListener('click', () => {
     const isLive = typeof window !== 'undefined' && window.location.hostname.includes('github.io');
     const catalogUrl = isLive 
       ? 'https://mahendraamrute9-wq.github.io/Stallion-realities-/'
-      : PropertyStorage.getCatalogShareUrl('index.html');
+      : window.location.origin + window.location.pathname.replace('admin.html', 'index.html');
+
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(catalogUrl).then(() => {
         window.showToast('Copied website link to clipboard!', 'success');
@@ -849,11 +775,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('exportDataBtn')?.addEventListener('click', () => {
     PropertyStorage.exportDataFile();
-    window.showToast('Downloaded updated properties-data.js file!', 'success');
+    window.showToast('Downloaded updated properties-data.js backup!', 'success');
   });
 
   document.getElementById('resetDemoBtn')?.addEventListener('click', () => {
-    if (confirm('Reset to original sample listings? Any custom properties added will be replaced by the original demo items.')) {
+    if (confirm('Reset to original sample listings? Any custom properties added locally will be replaced by the original demo items.')) {
       PropertyStorage.resetToDefaults();
       renderTable();
       window.showToast('Restored default demo listings.', 'success');
@@ -871,9 +797,13 @@ document.addEventListener('DOMContentLoaded', () => {
       closeModal();
       closeDeleteModal();
       closePasswordModal();
-      closeLiveSyncModal();
       closeSheetConfigModal();
     }
+  });
+
+  // Listen for storage updates
+  window.addEventListener('properties-updated', () => {
+    renderTable();
   });
 
   // Initial table render
