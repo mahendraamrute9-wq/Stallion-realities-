@@ -24,7 +24,9 @@ module.exports = function handler(req, res) {
     'NEXT_PUBLIC_SUPABASE_URL',
     'VITE_SUPABASE_URL',
     'PUBLIC_SUPABASE_URL',
-    'REACT_APP_SUPABASE_URL'
+    'REACT_APP_SUPABASE_URL',
+    'SUPABASE_PROJECT_URL',
+    'NEXT_PUBLIC_SUPABASE_PROJECT_URL'
   ]);
 
   const keyMatch = pickFirstEnv([
@@ -36,7 +38,10 @@ module.exports = function handler(req, res) {
     'SUPABASE_PUBLISHABLE_KEY',
     'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
     'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY',
-    'SUPABASE_PUBLIC_KEY'
+    'SUPABASE_PUBLIC_KEY',
+    'SUPABASE_API_KEY',
+    'SUPABASE_KEY',
+    'NEXT_PUBLIC_SUPABASE_KEY'
   ]);
 
   const adminEmailMatch = pickFirstEnv([
@@ -47,6 +52,11 @@ module.exports = function handler(req, res) {
   const supabaseUrl = urlMatch.value;
   const supabaseAnonKey = keyMatch.value;
   const adminEmail = adminEmailMatch.value || 'stallionrealities2026@gmail.com';
+
+  // Expose ONLY env variable NAMES (never values) for troubleshooting
+  const foundSupabaseEnvNames = Object.keys(process.env)
+    .filter((k) => /supabase/i.test(k) && String(process.env[k] || '').trim().length > 0)
+    .sort();
 
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, max-age=0');
@@ -61,7 +71,8 @@ module.exports = function handler(req, res) {
       hasKey: Boolean(supabaseAnonKey),
       urlEnv: urlMatch.name,
       keyEnv: keyMatch.name,
-      vercelEnv: process.env.VERCEL_ENV || 'unknown'
+      vercelEnv: process.env.VERCEL_ENV || 'unknown',
+      foundSupabaseEnvNames
     }
   });
 };
