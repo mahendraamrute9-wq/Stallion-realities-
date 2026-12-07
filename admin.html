@@ -579,7 +579,7 @@
     </div>
   </header>
 
-  <main class="container" style="padding-top: 10px;">
+  <main id="adminMainContent" class="container" style="padding-top: 10px; visibility: hidden;">
 
     <!-- ======================================================================
          SUMMARY METRICS OVERVIEW
@@ -617,31 +617,32 @@
     </div>
 
     <!-- ======================================================================
-         LIVE WEBSITE PUBLISHING & CLIENT VISIBILITY PANEL
+         LIVE SUPABASE CLOUD DATABASE & ENQUIRIES PANEL
          ====================================================================== -->
     <div class="admin-sync-banner" id="adminSyncBanner">
       <div class="sync-banner-info">
         <div class="sync-status-indicator">
           <span class="status-pulse-dot" id="liveSyncStatusDot"></span>
-          <span class="sync-status-text" id="liveSyncStatusText"><strong>Supabase Database:</strong> Checking status...</span>
+          <span class="sync-status-text" id="liveSyncStatusText"><strong>Cloud Database:</strong> Checking Supabase connection...</span>
         </div>
         <div class="sync-banner-desc" id="syncBannerDesc">
-          Properties added, edited, or deleted are permanently synchronized with your Supabase database in real time.
+          All property changes, images, and customer enquiries sync live to Supabase PostgreSQL &amp; Storage without redeploying:
         </div>
       </div>
       <div class="sync-banner-actions">
-        <!-- Save Changes Button -->
-        <button type="button" id="saveChangesBtn" class="btn btn-gold btn-sm" title="Save all changes and publish live to website">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
-          Save Changes
+        <!-- Customer Enquiries Viewer -->
+        <button type="button" id="viewEnquiriesBtn" class="btn btn-gold btn-sm" title="View customer enquiries and tour requests stored in Supabase">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+          <span>Enquiries (<span id="enquiriesCountBadge">0</span>)</span>
         </button>
 
-        <!-- Database Settings (Discreet Settings Icon) -->
-        <button type="button" id="configSheetDbBtn" class="btn btn-secondary btn-sm" title="Database Settings">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6-3.6 3.6z"/></svg>
+        <!-- Refresh Live Data from Supabase -->
+        <button type="button" id="refreshCloudBtn" class="btn btn-secondary btn-sm" title="Refresh properties & enquiries from Supabase">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+          Refresh Live Data
         </button>
 
-        <!-- Share Website Link with Added Properties -->
+        <!-- Share Website Link -->
         <button type="button" id="shareWebsiteLinkBtn" class="btn btn-secondary btn-sm" title="Copy website link">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>
           Copy Website Link
@@ -687,14 +688,9 @@
 
       <div class="toolbar-right">
         <!-- Export Updated Data File -->
-        <button id="exportDataBtn" class="btn btn-sm btn-secondary" title="Download updated properties-data.js file">
+        <button id="exportDataBtn" class="btn btn-sm btn-secondary" title="Download backup properties-data.js snapshot">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
-          Export Data File
-        </button>
-
-        <!-- Reset Button -->
-        <button id="resetDemoBtn" class="btn btn-sm btn-secondary" title="Reset to original sample listings">
-          Reset Demo
+          Export Backup
         </button>
       </div>
     </div>
@@ -989,127 +985,27 @@
   </div>
 
   <!-- ========================================================================
-       MODAL: SUPABASE CLOUD DATABASE SETUP & SETTINGS
+       MODAL: CUSTOMER ENQUIRIES (STORED IN SUPABASE)
        ======================================================================== -->
-  <div id="sheetConfigModal" class="modal-overlay" aria-hidden="true">
-    <div class="modal-card" style="max-width: 580px;">
+  <div id="enquiriesModal" class="modal-overlay" aria-hidden="true">
+    <div class="modal-card" style="max-width: 860px;">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title" style="font-size: 1.25rem;">Supabase Database &amp; Storage</h3>
-          <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Connect your permanent PostgreSQL database &amp; image storage</p>
+          <h3 class="modal-title" style="font-size: 1.25rem;">Customer Enquiries &amp; Tour Requests</h3>
+          <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Live leads submitted from your website contact and property tour forms</p>
         </div>
-        <button id="closeSheetConfigModalBtn" class="modal-close"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+        <button id="closeEnquiriesModalBtn" class="modal-close"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
       </div>
 
-      <div class="modal-body" style="padding: 22px 28px;">
-        <div style="background: rgba(201, 160, 80, 0.08); border: 1px solid var(--gold-border); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 18px; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5;">
-          <strong style="color: var(--gold-light);">Supabase Setup Instructions:</strong>
-          <ul style="margin: 6px 0 0 18px; padding: 0;">
-            <li>Run the SQL script in <code>supabase-schema.sql</code> in your Supabase SQL editor.</li>
-            <li>Copy your <strong>Project URL</strong> and <strong>anon public API key</strong> from Supabase Dashboard &rarr; Project Settings &rarr; API.</li>
-            <li>All properties, photos, and inquiries are stored permanently in Supabase.</li>
-          </ul>
+      <div class="modal-body" style="padding: 18px 24px;">
+        <div id="enquiriesListContainer" style="display: flex; flex-direction: column; gap: 12px;">
+          <div style="color: var(--text-muted); text-align: center; padding: 30px;">Loading enquiries...</div>
         </div>
-
-        <div class="form-field" style="margin-bottom: 16px;">
-          <label for="supabaseUrlInput" style="font-size: 0.85rem; font-weight: 600; color: var(--gold-light); margin-bottom: 6px; display: block;">
-            Supabase Project URL
-          </label>
-          <input 
-            type="url" 
-            id="supabaseUrlInput" 
-            class="form-input" 
-            placeholder="https://xyzcompany.supabase.co" 
-          />
-        </div>
-
-        <div class="form-field" style="margin-bottom: 16px;">
-          <label for="supabaseAnonKeyInput" style="font-size: 0.85rem; font-weight: 600; color: var(--gold-light); margin-bottom: 6px; display: block;">
-            Supabase Public Anon Key
-          </label>
-          <input 
-            type="password" 
-            id="supabaseAnonKeyInput" 
-            class="form-input" 
-            placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." 
-          />
-        </div>
-
-        <div id="sheetConfigStatus" style="display: none; font-size: 0.86rem; padding: 10px 14px; border-radius: 4px; margin-bottom: 12px; line-height: 1.4;"></div>
       </div>
 
       <div class="modal-footer">
-        <button id="disconnectSheetBtn" type="button" class="btn btn-secondary btn-sm" style="display: none; color: var(--accent-red); margin-right: auto;">Clear Keys</button>
-        <button id="testSheetConnBtn" type="button" class="btn btn-secondary btn-sm">Test Connection</button>
-        <button id="saveSheetConfigBtn" type="button" class="btn btn-gold btn-sm">Save &amp; Connect</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ========================================================================
-       MODAL: LIVE WEBSITE SYNC (PASSWORD VERIFIED)
-       ======================================================================== -->
-  <div id="liveSyncModal" class="modal-overlay" aria-hidden="true">
-    <div class="modal-card" style="max-width: 580px;">
-      <div class="modal-header">
-        <div>
-          <h3 class="modal-title" style="font-size: 1.25rem;">Live Website Sync</h3>
-          <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Sync all added properties live to your website for all clients</p>
-        </div>
-        <button id="closeLiveSyncModalBtn" class="modal-close"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
-      </div>
-
-      <div class="modal-body" style="padding: 22px 28px;">
-        <div id="liveSyncPromptSection">
-          <p style="color: var(--text-secondary); font-size: 0.92rem; margin-bottom: 16px; line-height: 1.5;">
-            Enter your <strong>admin login password</strong> to immediately synchronize and push all property listings live to the website database:
-          </p>
-
-          <div class="form-field" style="margin-bottom: 16px;">
-            <label for="liveSyncPasswordInput" style="font-size: 0.85rem; font-weight: 600; color: var(--gold-light); margin-bottom: 6px; display: block;">
-              Admin Password
-            </label>
-            <input 
-              type="password" 
-              id="liveSyncPasswordInput" 
-              class="form-input" 
-              placeholder="Enter your admin login password (Stallion@2026)" 
-              autocomplete="current-password"
-            />
-          </div>
-
-          <div id="liveSyncErrorMsg" style="display: none; color: var(--accent-red); font-size: 0.85rem; margin-bottom: 12px; font-weight: 600;"></div>
-        </div>
-
-        <!-- Success Results Section -->
-        <div id="liveSyncSuccessSection" style="display: none;">
-          <div style="background: rgba(16, 185, 129, 0.12); border: 1px solid var(--accent-green); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 18px; font-size: 0.9rem; color: #fff; line-height: 1.5;">
-            <strong style="color: var(--accent-green);">&#10003; Live Website Synced Successfully!</strong><br/>
-            <span id="liveSyncSuccessDetails">All properties are now live on your official website. Any visitor anywhere will see them immediately.</span>
-          </div>
-
-          <label style="font-size: 0.82rem; font-weight: 600; color: var(--gold-light); margin-bottom: 6px; display: block;">
-            Official Live Website Link:
-          </label>
-          <div class="share-copy-box" style="margin-bottom: 16px;">
-            <input type="text" id="liveSyncUrlInput" class="share-copy-input" readonly />
-            <button type="button" id="copyLiveSyncUrlBtn" class="share-copy-btn">Copy Link</button>
-          </div>
-
-          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <a id="waLiveSyncBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sm" style="background: #25d366; color: #fff; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2Z"/></svg>
-              Share Website via WhatsApp
-            </a>
-          </div>
-        </div>
-      </div>
-
-      <div class="modal-footer" id="liveSyncModalFooter">
-        <button id="cancelLiveSyncModalBtn" class="btn btn-secondary btn-sm">Cancel</button>
-        <button id="confirmLiveSyncBtn" class="btn btn-gold btn-sm">
-          Confirm &amp; Live Sync
-        </button>
+        <button id="refreshEnquiriesModalBtn" type="button" class="btn btn-secondary btn-sm">Refresh</button>
+        <button id="closeEnquiriesFooterBtn" type="button" class="btn btn-gold btn-sm">Close</button>
       </div>
     </div>
   </div>
@@ -1117,6 +1013,7 @@
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/config.js"></script>
+  <script src="js/supabase-client.js"></script>
   <script src="js/properties-data.js"></script>
   <script src="js/property-storage.js"></script>
   <script src="js/auth.js"></script>

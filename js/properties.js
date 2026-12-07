@@ -151,7 +151,7 @@ function initPropertiesCatalog() {
     const filtered = PropertyRepository.filter(state);
 
     if (resultsCountEl) {
-      resultsCountEl.innerHTML = `Showing <strong>${filtered.length}</strong> demo properties`;
+      resultsCountEl.innerHTML = `Showing <strong>${filtered.length}</strong> ${filtered.length === 1 ? 'property' : 'properties'}`;
     }
 
     if (filtered.length === 0) {
@@ -160,7 +160,7 @@ function initPropertiesCatalog() {
           <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
           <h3>No matching properties found</h3>
           <p style="color: var(--text-muted); margin-bottom: 20px;">
-            We couldn't find any demo listings matching your current filter criteria.
+            We couldn't find any listings matching your current filter criteria.
           </p>
           <button id="resetFromEmptyBtn" class="btn btn-gold btn-sm">Reset All Filters</button>
         </div>

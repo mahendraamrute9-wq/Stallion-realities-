@@ -13,7 +13,7 @@ function initContactForm() {
   const contactForm = document.getElementById('stallionContactForm');
   if (!contactForm) return;
 
-  contactForm.addEventListener('submit', (e) => {
+  contactForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
     const name = document.getElementById('contactName')?.value.trim();
@@ -55,24 +55,31 @@ function initContactForm() {
     `;
 
     const payload = {
-      type: 'contact_message',
+      action: 'submitInquiry',
       name: name,
       phone: phone,
       email: email,
-      message: `${interest ? `[Interest: ${interest}] ` : ''}${message}`,
+      interest: interest || 'General Property Assistance',
+      message: message,
       _subject: `New Contact Enquiry: ${name} (${interest || 'General'})`,
       _template: 'table',
       _captcha: 'false'
     };
 
-    // 1. Save permanently to Supabase inquiries database
-    if (window.PropertyStorage && typeof window.PropertyStorage.saveInquiry === 'function') {
-      window.PropertyStorage.saveInquiry(payload).catch(err => {
-        console.warn('[Stallion] Supabase contact save error:', err);
+    // 1. Store enquiry in Supabase PostgreSQL enquiries table
+    let dbRes = { success: false, message: 'Database unavailable.' };
+    if (window.PropertyStorage && typeof window.PropertyStorage.submitEnquiry === 'function') {
+      dbRes = await window.PropertyStorage.submitEnquiry({
+        sourceType: 'contact_enquiry',
+        name,
+        phone,
+        email,
+        interest: interest || 'General Property Assistance',
+        message
       });
     }
 
-    // 2. Direct to Gmail via FormSubmit
+    // 2. Also send alert to Gmail via FormSubmit
     try {
       fetch('https://formsubmit.co/ajax/stallionrealities2026@gmail.com', {
         method: 'POST',
@@ -84,16 +91,20 @@ function initContactForm() {
       }).catch(fsErr => console.warn('[Stallion] FormSubmit error:', fsErr));
     } catch (e) {}
 
-    setTimeout(() => {
-      submitBtn.disabled = false;
-      submitBtn.innerHTML = originalText;
-      contactForm.reset();
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = originalText;
 
-      // Show confirmation
-      window.showToast(
-        `Thank you, ${name}! Your enquiry has been delivered to stallionrealities2026@gmail.com. Our team will get in touch with you shortly.`,
-        'success'
-      );
-    }, 800);
+    if (!dbRes || !dbRes.success) {
+      window.showToast(`Could not submit enquiry: ${dbRes?.message || 'Database error.'}`, 'error');
+      return;
+    }
+
+    contactForm.reset();
+
+    // Show confirmation
+    window.showToast(
+      `Thank you, ${name}! Your enquiry has been saved and forwarded to our advisors. We will get in touch shortly.`,
+      'success'
+    );
   });
 }

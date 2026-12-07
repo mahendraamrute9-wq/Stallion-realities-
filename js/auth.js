@@ -1,81 +1,117 @@
 /**
  * ==============================================================================
- * STALLION REALTIES - SECURE AUTHENTICATION ENGINE
- * Cryptographic SHA-256 Salted Hashing & Session Route Guard
+ * STALLION REALTIES - SUPABASE ADMIN AUTHENTICATION ENGINE
+ * Uses Supabase Auth (JWT) + PostgreSQL admin_users verification & RLS
  * ==============================================================================
  */
 
 const AuthManager = (() => {
-  // Built-in initial credentials (Stored ONLY as salted SHA-256 hash)
-  const DEFAULT_SALT = 'stallion_salt_2026_secure';
-  const DEFAULT_USER = 'admin';
-  const DEFAULT_HASH = 'b25afc3f0bab6c835aec1920d1efc8a9f7b0827eacb3c6c420a9b7dabfda480e'; // Salted hash for initial setup
-
-  const STORAGE_KEYS = {
-    USER: 'STALLION_AUTH_USER',
-    HASH: 'STALLION_AUTH_HASH',
-    SALT: 'STALLION_AUTH_SALT',
-    ATTEMPTS: 'STALLION_AUTH_ATTEMPTS',
-    LOCKOUT: 'STALLION_AUTH_LOCKOUT',
-    SESSION: 'STALLION_SESSION_TOKEN'
-  };
+  const SESSION_CACHE_KEY = 'STALLION_ADMIN_SESSION';
+  const ATTEMPTS_KEY = 'STALLION_AUTH_ATTEMPTS';
+  const LOCKOUT_KEY = 'STALLION_AUTH_LOCKOUT';
 
   const MAX_ATTEMPTS = 5;
-  const LOCKOUT_DURATION_MS = 60 * 1000; // 60 seconds
-  const SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12 hours
+  const LOCKOUT_DURATION_MS = 60 * 1000;
 
-  /**
-   * Cryptographically hashes a string using browser's native Web Crypto API
-   */
-  async function hashString(str) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(str);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  let cachedAdminSession = null;
+
+  function loadCachedSession() {
+    if (cachedAdminSession) return cachedAdminSession;
+    try {
+      const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
+      if (!raw) return null;
+      cachedAdminSession = JSON.parse(raw);
+      return cachedAdminSession;
+    } catch (e) {
+      return null;
+    }
   }
 
-  function getStoredUser() {
-    return localStorage.getItem(STORAGE_KEYS.USER) || DEFAULT_USER;
-  }
-
-  function getStoredSalt() {
-    return localStorage.getItem(STORAGE_KEYS.SALT) || DEFAULT_SALT;
-  }
-
-  function getStoredHash() {
-    return localStorage.getItem(STORAGE_KEYS.HASH) || DEFAULT_HASH;
+  function setCachedSession(sessionObj) {
+    cachedAdminSession = sessionObj;
+    try {
+      if (sessionObj) {
+        sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(sessionObj));
+      } else {
+        sessionStorage.removeItem(SESSION_CACHE_KEY);
+      }
+    } catch (e) {}
   }
 
   function isLockedOut() {
-    const lockoutUntil = parseInt(localStorage.getItem(STORAGE_KEYS.LOCKOUT) || '0', 10);
+    const lockoutUntil = parseInt(localStorage.getItem(LOCKOUT_KEY) || '0', 10);
     const now = Date.now();
     if (lockoutUntil > now) {
-      const remainingSec = Math.ceil((lockoutUntil - now) / 1000);
-      return { locked: true, remainingSec };
+      return { locked: true, remainingSec: Math.ceil((lockoutUntil - now) / 1000) };
     }
     return { locked: false, remainingSec: 0 };
   }
 
   function recordFailedAttempt() {
-    const current = parseInt(localStorage.getItem(STORAGE_KEYS.ATTEMPTS) || '0', 10) + 1;
-    localStorage.setItem(STORAGE_KEYS.ATTEMPTS, current.toString());
+    const current = parseInt(localStorage.getItem(ATTEMPTS_KEY) || '0', 10) + 1;
+    localStorage.setItem(ATTEMPTS_KEY, current.toString());
     if (current >= MAX_ATTEMPTS) {
-      localStorage.setItem(STORAGE_KEYS.LOCKOUT, (Date.now() + LOCKOUT_DURATION_MS).toString());
-      localStorage.removeItem(STORAGE_KEYS.ATTEMPTS);
+      localStorage.setItem(LOCKOUT_KEY, (Date.now() + LOCKOUT_DURATION_MS).toString());
+      localStorage.removeItem(ATTEMPTS_KEY);
     }
   }
 
   function clearFailedAttempts() {
-    localStorage.removeItem(STORAGE_KEYS.ATTEMPTS);
-    localStorage.removeItem(STORAGE_KEYS.LOCKOUT);
+    localStorage.removeItem(ATTEMPTS_KEY);
+    localStorage.removeItem(LOCKOUT_KEY);
+  }
+
+  function resolveAdminEmail(identifier) {
+    const trimmed = String(identifier || '').trim();
+    if (!trimmed) return '';
+    if (trimmed.includes('@')) return trimmed.toLowerCase();
+    if (trimmed.toLowerCase() === 'admin') {
+      return (window.StallionSupabase ? window.StallionSupabase.getAdminEmail() : 'stallionrealities2026@gmail.com').toLowerCase();
+    }
+    return '';
+  }
+
+  async function verifySessionWithServer() {
+    if (!window.StallionSupabase) return null;
+    const client = await window.StallionSupabase.getClient();
+    if (!client) return null;
+
+    const { data: sessionData, error: sessionErr } = await client.auth.getSession();
+    const session = sessionData?.session;
+    if (sessionErr || !session || !session.user) {
+      setCachedSession(null);
+      return null;
+    }
+
+    const isAdmin = await window.StallionSupabase.checkIsAdmin();
+    if (!isAdmin) {
+      setCachedSession(null);
+      return null;
+    }
+
+    const adminInfo = {
+      userId: session.user.id,
+      email: session.user.email,
+      user: session.user.user_metadata?.full_name || session.user.email || 'Admin',
+      verifiedAt: Date.now()
+    };
+    setCachedSession(adminInfo);
+    return adminInfo;
+  }
+
+  // Sync admin status asynchronously on page load
+  if (typeof window !== 'undefined') {
+    setTimeout(async () => {
+      const info = await verifySessionWithServer();
+      window.dispatchEvent(new CustomEvent('auth-state-changed', { detail: { isAdmin: Boolean(info) } }));
+    }, 50);
   }
 
   return {
     /**
-     * Authenticate admin with username & password
+     * Authenticate administrator via Supabase Auth + admin_users authorization
      */
-    async login(username, password) {
+    async login(identifier, password) {
       const lockoutCheck = isLockedOut();
       if (lockoutCheck.locked) {
         return {
@@ -84,132 +120,155 @@ const AuthManager = (() => {
         };
       }
 
-      if (!username || !password) {
-        return { success: false, message: 'Please enter both username and password.' };
+      if (!identifier || !password) {
+        return { success: false, message: 'Please enter both admin email and password.' };
       }
 
-      const expectedUser = getStoredUser();
-      const salt = getStoredSalt();
-      const expectedHash = getStoredHash();
-
-      if (username.trim().toLowerCase() !== expectedUser.toLowerCase()) {
-        recordFailedAttempt();
-        return { success: false, message: 'Invalid username or password.' };
-      }
-
-      const inputHash = await hashString(salt + password);
-
-      if (inputHash === expectedHash) {
-        clearFailedAttempts();
-        const sessionPayload = {
-          user: expectedUser,
-          timestamp: Date.now(),
-          token: await hashString(salt + Date.now() + Math.random())
+      const client = window.StallionSupabase ? await window.StallionSupabase.getClient() : null;
+      if (!client) {
+        return {
+          success: false,
+          message: 'Supabase is not configured. Please set SUPABASE_URL and SUPABASE_ANON_KEY in Vercel Environment Variables.'
         };
-        sessionStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(sessionPayload));
-        return { success: true };
-      } else {
+      }
+
+      const email = resolveAdminEmail(identifier);
+      if (!email) {
+        return { success: false, message: 'Please enter a valid administrator email address (or "admin").' };
+      }
+
+      const { data, error } = await client.auth.signInWithPassword({
+        email,
+        password
+      });
+
+      if (error || !data?.session?.user) {
         recordFailedAttempt();
-        const currentAttempts = parseInt(localStorage.getItem(STORAGE_KEYS.ATTEMPTS) || '1', 10);
+        const currentAttempts = parseInt(localStorage.getItem(ATTEMPTS_KEY) || '1', 10);
         const remaining = Math.max(0, MAX_ATTEMPTS - currentAttempts);
-        return { 
-          success: false, 
-          message: remaining > 0 
-            ? `Invalid username or password. (${remaining} attempts remaining)`
-            : `Too many failed attempts. Locked out for 60 seconds.` 
+        const baseMsg = error?.message || 'Invalid email or password.';
+        return {
+          success: false,
+          message: remaining > 0 ? `${baseMsg} (${remaining} attempts remaining)` : 'Too many failed attempts. Locked out for 60 seconds.'
         };
       }
+
+      // Confirm user is explicitly listed in public.admin_users
+      const isAdmin = await window.StallionSupabase.checkIsAdmin();
+      if (!isAdmin) {
+        await client.auth.signOut();
+        setCachedSession(null);
+        recordFailedAttempt();
+        return {
+          success: false,
+          message: 'Access denied: this account does not have administrator privileges.'
+        };
+      }
+
+      clearFailedAttempts();
+      const adminInfo = {
+        userId: data.session.user.id,
+        email: data.session.user.email,
+        user: data.session.user.user_metadata?.full_name || data.session.user.email,
+        verifiedAt: Date.now()
+      };
+      setCachedSession(adminInfo);
+      window.dispatchEvent(new CustomEvent('auth-state-changed', { detail: { isAdmin: true } }));
+      return { success: true, user: adminInfo };
     },
 
     /**
-     * Check if currently authenticated
+     * Synchronous check backed by verified Supabase admin session cache
      */
     isAuthenticated() {
-      try {
-        const raw = sessionStorage.getItem(STORAGE_KEYS.SESSION);
-        if (!raw) return false;
-        const session = JSON.parse(raw);
-        if (!session.timestamp || (Date.now() - session.timestamp > SESSION_MAX_AGE_MS)) {
-          sessionStorage.removeItem(STORAGE_KEYS.SESSION);
-          return false;
-        }
-        return true;
-      } catch (e) {
-        return false;
-      }
+      return Boolean(loadCachedSession());
     },
 
     /**
-     * Verify admin password (matches login credentials)
+     * Asynchronous authoritative check against Supabase Auth & RLS
+     */
+    async verifyAdminSession() {
+      return verifySessionWithServer();
+    },
+
+    /**
+     * Verify password for sensitive admin actions using Supabase Auth
      */
     async verifyPassword(password) {
       if (!password) return false;
-      const salt = getStoredSalt();
-      const expectedHash = getStoredHash();
-      const inputHash = await hashString(salt + password);
-      return inputHash === expectedHash;
+      const sessionInfo = await verifySessionWithServer();
+      if (!sessionInfo || !sessionInfo.email) return false;
+      const client = await window.StallionSupabase.getClient();
+      if (!client) return false;
+      const { error } = await client.auth.signInWithPassword({
+        email: sessionInfo.email,
+        password
+      });
+      return !error;
     },
 
     /**
-     * Get active logged in username
+     * Get active administrator display label
      */
     getCurrentUser() {
-      try {
-        const raw = sessionStorage.getItem(STORAGE_KEYS.SESSION);
-        if (!raw) return 'Admin';
-        const session = JSON.parse(raw);
-        return session.user || 'Admin';
-      } catch (e) {
-        return 'Admin';
-      }
+      const s = loadCachedSession();
+      return (s && (s.email || s.user)) ? (s.email || s.user) : 'Admin';
     },
 
     /**
-     * Guard protected pages (like admin.html)
+     * Route guard for admin.html — verifies real Supabase JWT & admin role
      */
-    requireAuth() {
-      if (!this.isAuthenticated()) {
+    async requireAuth() {
+      const verified = await verifySessionWithServer();
+      if (!verified) {
+        setCachedSession(null);
+        window.location.href = 'admin-login.html';
+        return false;
+      }
+      return true;
+    },
+
+    /**
+     * Sign out of Supabase Auth and clear local cache
+     */
+    async logout({ redirect = true } = {}) {
+      setCachedSession(null);
+      try {
+        const client = window.StallionSupabase ? await window.StallionSupabase.getClient() : null;
+        if (client) {
+          await client.auth.signOut();
+        }
+      } catch (e) {}
+      window.dispatchEvent(new CustomEvent('auth-state-changed', { detail: { isAdmin: false } }));
+      if (redirect) {
         window.location.href = 'admin-login.html';
       }
     },
 
     /**
-     * Logout and destroy session
-     */
-    logout() {
-      sessionStorage.removeItem(STORAGE_KEYS.SESSION);
-      window.location.href = 'admin-login.html';
-    },
-
-    /**
-     * Update admin password from within dashboard
+     * Update admin password directly in Supabase Auth
      */
     async changePassword(currentPassword, newPassword) {
-      const salt = getStoredSalt();
-      const expectedHash = getStoredHash();
-      const currentHash = await hashString(salt + currentPassword);
-
-      if (currentHash !== expectedHash) {
-        return { success: false, message: 'Current password is incorrect.' };
-      }
-
       if (!newPassword || newPassword.length < 6) {
         return { success: false, message: 'New password must be at least 6 characters long.' };
       }
 
-      // Generate new salt
-      const newSalt = 'stallion_' + Math.random().toString(36).substring(2, 12);
-      const newHash = await hashString(newSalt + newPassword);
+      const validCurrent = await this.verifyPassword(currentPassword);
+      if (!validCurrent) {
+        return { success: false, message: 'Current password is incorrect.' };
+      }
 
-      localStorage.setItem(STORAGE_KEYS.SALT, newSalt);
-      localStorage.setItem(STORAGE_KEYS.HASH, newHash);
+      const client = await window.StallionSupabase.getClient();
+      const { error } = await client.auth.updateUser({ password: newPassword });
+      if (error) {
+        return { success: false, message: error.message || 'Could not update password.' };
+      }
 
-      return { success: true, message: 'Password updated successfully!' };
+      return { success: true, message: 'Admin password updated securely in Supabase Auth!' };
     }
   };
 })();
 
-// Expose globally
 if (typeof window !== 'undefined') {
   window.AuthManager = AuthManager;
 }

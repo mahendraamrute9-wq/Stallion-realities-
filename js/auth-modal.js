@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ==============================================================================
  * STALLION REALTIES - UNIVERSAL AUTH MODAL & NAVIGATION CONTROLLER
  * Handles User Login, Registration, Admin Login, and Navigation Bar Profile State
@@ -85,8 +85,8 @@
             <p class="auth-sub">Manage property catalog, listings, and availability</p>
             <form id="adminModalLoginForm">
               <div class="auth-form-group">
-                <label for="aLoginUsername">Admin Username</label>
-                <input type="text" id="aLoginUsername" placeholder="e.g. admin" required autocomplete="username" />
+                <label for="aLoginUsername">Admin Email</label>
+                <input type="text" id="aLoginUsername" placeholder="stallionrealities2026@gmail.com" required autocomplete="username" />
               </div>
               <div class="auth-form-group">
                 <label for="aLoginPassword">Admin Password</label>
@@ -191,12 +191,13 @@
     // User Login Form Submit
     const userLoginForm = document.getElementById('userLoginForm');
     if (userLoginForm) {
-      userLoginForm.addEventListener('submit', (e) => {
+      userLoginForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const email = document.getElementById('uLoginEmail').value;
         const pass = document.getElementById('uLoginPassword').value;
         const errEl = document.getElementById('uLoginError');
         const succEl = document.getElementById('uLoginSuccess');
+        const submitBtn = userLoginForm.querySelector('button[type="submit"]');
         errEl.classList.remove('show');
         succEl.classList.remove('show');
 
@@ -206,7 +207,18 @@
           return;
         }
 
-        const res = UserAuth.login(email, pass);
+        const origBtnText = submitBtn ? submitBtn.textContent : 'Sign In to Client Account';
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Signing In...';
+        }
+
+        const res = await UserAuth.login(email, pass);
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origBtnText;
+        }
+
         if (res.ok) {
           succEl.textContent = `Welcome, ${res.user.name}! Reloading...`;
           succEl.classList.add('show');
@@ -225,7 +237,7 @@
     // User Register Form Submit
     const userRegisterForm = document.getElementById('userRegisterForm');
     if (userRegisterForm) {
-      userRegisterForm.addEventListener('submit', (e) => {
+      userRegisterForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('uRegName').value;
         const email = document.getElementById('uRegEmail').value;
@@ -233,6 +245,7 @@
         const pass = document.getElementById('uRegPassword').value;
         const errEl = document.getElementById('uRegError');
         const succEl = document.getElementById('uRegSuccess');
+        const submitBtn = userRegisterForm.querySelector('button[type="submit"]');
         errEl.classList.remove('show');
         succEl.classList.remove('show');
 
@@ -242,16 +255,31 @@
           return;
         }
 
-        const res = UserAuth.register(name, email, phone, pass);
+        const origBtnText = submitBtn ? submitBtn.textContent : 'Create My Account';
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Creating Account...';
+        }
+
+        const res = await UserAuth.register(name, email, phone, pass);
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origBtnText;
+        }
+
         if (res.ok) {
-          UserAuth.login(email, pass);
-          succEl.textContent = `Account created! Welcome, ${res.user.name}!`;
-          succEl.classList.add('show');
-          setTimeout(() => {
-            closeModal();
-            updateNavigationAuth();
-            if (window.showToast) window.showToast(`Account registered and signed in!`);
-          }, 600);
+          if (res.needsConfirmation) {
+            succEl.textContent = 'Account created! Please check your email inbox to confirm your account, then sign in.';
+            succEl.classList.add('show');
+          } else {
+            succEl.textContent = `Account created! Welcome, ${res.user?.name || name}!`;
+            succEl.classList.add('show');
+            setTimeout(() => {
+              closeModal();
+              updateNavigationAuth();
+              if (window.showToast) window.showToast('Account registered and signed in!');
+            }, 600);
+          }
         } else {
           errEl.textContent = res.msg;
           errEl.classList.add('show');
@@ -350,8 +378,10 @@
       setupDropdownEvents();
       const logoutBtn = document.getElementById('adminHeaderLogoutBtn');
       if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-          sessionStorage.removeItem('STALLION_SESSION_TOKEN');
+        logoutBtn.addEventListener('click', async () => {
+          if (typeof AuthManager !== 'undefined') {
+            await AuthManager.logout({ redirect: false });
+          }
           window.location.reload();
         });
       }
@@ -376,8 +406,8 @@
       setupDropdownEvents();
       const logoutBtn = document.getElementById('userHeaderLogoutBtn');
       if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-          UserAuth.logout();
+        logoutBtn.addEventListener('click', async () => {
+          await UserAuth.logout();
           updateNavigationAuth();
           if (window.showToast) window.showToast('You have been signed out.');
           else window.location.reload();
@@ -448,9 +478,11 @@
       `;
       const btn = document.getElementById('drawerLogoutAdmin');
       if (btn) {
-        btn.addEventListener('click', (e) => {
+        btn.addEventListener('click', async (e) => {
           e.preventDefault();
-          sessionStorage.removeItem('STALLION_SESSION_TOKEN');
+          if (typeof AuthManager !== 'undefined') {
+            await AuthManager.logout({ redirect: false });
+          }
           window.location.reload();
         });
       }
@@ -462,9 +494,9 @@
       `;
       const btn = document.getElementById('drawerLogoutUser');
       if (btn) {
-        btn.addEventListener('click', (e) => {
+        btn.addEventListener('click', async (e) => {
           e.preventDefault();
-          UserAuth.logout();
+          await UserAuth.logout();
           window.location.reload();
         });
       }
@@ -501,6 +533,9 @@
     injectAuthModal();
     bindModalEvents();
     updateNavigationAuth();
+
+    window.addEventListener('auth-state-changed', updateNavigationAuth);
+    window.addEventListener('user-auth-changed', updateNavigationAuth);
 
     // Any trigger with data-open-auth-tab attribute can open the modal
     document.addEventListener('click', (e) => {

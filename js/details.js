@@ -11,12 +11,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let hasAttachedUpdateListener = false;
 
-function initPropertyDetails() {
+async function initPropertyDetails() {
   const container = document.getElementById('propertyDetailsRoot');
   if (!container) return;
 
   const urlParams = new URLSearchParams(window.location.search);
-  const propertyId = urlParams.get('id') || 'stallion-001'; // default to first demo if empty
+  const propertyId = urlParams.get('id') || 'stallion-001'; // default to first listing if empty
 
   let prop = window.PropertyRepository ? window.PropertyRepository.getById(propertyId) : null;
   if (!prop && window.PropertyStorage) {
@@ -36,44 +36,31 @@ function initPropertyDetails() {
   }
 
   if (!prop) {
-    // If cloud database is configured, wait for fetch to complete
-    const isCloudConfigured = window.PropertyStorage && window.PropertyStorage.getSheetApiUrl();
-    if (isCloudConfigured) {
+    const cloudReady = window.PropertyStorage && !window.PropertyStorage.isCloudLoaded() && await window.PropertyStorage.isCloudConfigured();
+    if (cloudReady) {
       container.innerHTML = `
         <div class="no-results-box" style="margin: 60px 0;">
           <div style="font-size: 1.2rem; font-weight: 600; color: var(--gold-light); margin-bottom: 8px;">Loading Property Listing...</div>
           <p style="color: var(--text-muted); font-size: 0.9rem;">Fetching verified details from Stallion Realties database...</p>
         </div>
       `;
-      // Timeout fallback if property really doesn't exist
-      setTimeout(() => {
-        const checkAgain = window.PropertyStorage ? window.PropertyStorage.getById(propertyId) : null;
-        if (!checkAgain) {
-          container.innerHTML = `
-            <div class="no-results-box" style="margin: 60px 0;">
-              <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
-              <h3>Property Listing Not Found</h3>
-              <p style="color: var(--text-muted); margin-bottom: 24px;">
-                The property you are looking for may have been updated or removed from the catalog.
-              </p>
-              <a href="properties.html" class="btn btn-gold">Browse All Properties</a>
-            </div>
-          `;
-        }
-      }, 4000);
-    } else {
+      await window.PropertyStorage.fetchLiveProperties();
+      prop = window.PropertyRepository ? window.PropertyRepository.getById(propertyId) : null;
+    }
+
+    if (!prop) {
       container.innerHTML = `
         <div class="no-results-box" style="margin: 60px 0;">
           <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
           <h3>Property Listing Not Found</h3>
           <p style="color: var(--text-muted); margin-bottom: 24px;">
-            The property you are looking for may have been updated or removed from the demo catalog.
+            The property you are looking for may have been updated or removed from the catalog.
           </p>
           <a href="properties.html" class="btn btn-gold">Browse All Properties</a>
         </div>
       `;
+      return;
     }
-    return;
   }
 
   // Update document title
@@ -371,7 +358,7 @@ function initDetailsEnquiryForm(prop) {
     }
 
     const payload = {
-      type: 'tour_request',
+      action: 'tourRequest',
       name: name,
       phone: phone,
       notes: note,
@@ -385,23 +372,34 @@ function initDetailsEnquiryForm(prop) {
       _captcha: 'false'
     };
 
-    // 1. Save permanently to Supabase inquiries database
-    if (window.PropertyStorage && typeof window.PropertyStorage.saveInquiry === 'function') {
-      window.PropertyStorage.saveInquiry(payload).catch(err => {
-        console.warn('[Stallion] Supabase inquiry save error:', err);
+    // 1. Save tour request into Supabase PostgreSQL enquiries table
+    let dbSaved = false;
+    let dbErrorMsg = '';
+    if (window.PropertyStorage && typeof window.PropertyStorage.submitEnquiry === 'function') {
+      const dbRes = await window.PropertyStorage.submitEnquiry({
+        sourceType: 'tour_request',
+        propertyId: prop.id,
+        propertyTitle: prop.title,
+        name,
+        phone,
+        message: note
       });
+      dbSaved = Boolean(dbRes && dbRes.success);
+      if (!dbSaved) {
+        dbErrorMsg = dbRes?.message || 'Unable to save request.';
+      }
     }
 
-    // 2. Send email directly to stallionrealities2026@gmail.com via FormSubmit
+    // 2. Also send email notification to stallionrealities2026@gmail.com via FormSubmit
     try {
-      await fetch('https://formsubmit.co/ajax/stallionrealities2026@gmail.com', {
+      fetch('https://formsubmit.co/ajax/stallionrealities2026@gmail.com', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
         body: JSON.stringify(payload)
-      });
+      }).catch(fsErr => console.warn('[Stallion] FormSubmit error:', fsErr));
     } catch (fsErr) {
       console.warn('[Stallion] FormSubmit error:', fsErr);
     }
@@ -411,8 +409,13 @@ function initDetailsEnquiryForm(prop) {
       submitBtn.innerHTML = origBtnText;
     }
 
+    if (!dbSaved) {
+      window.showToast(`Could not submit request: ${dbErrorMsg}`, 'error');
+      return;
+    }
+
     // Success feedback
-    window.showToast(`Thank you, ${name}! Your viewing request for "${prop.title}" has been sent to our team at stallionrealities2026@gmail.com. We will contact you at ${phone} shortly.`, 'success');
+    window.showToast(`Thank you, ${name}! Your viewing request for "${prop.title}" has been saved. Our advisor will contact you at ${phone} shortly.`, 'success');
     form.reset();
   });
 }
