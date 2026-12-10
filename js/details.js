@@ -274,6 +274,7 @@ function renderDetailsHTML(container, prop) {
             <div><span style="color: var(--text-muted); font-size: 0.85rem;">Purpose:</span> <strong style="color: #fff; margin-left: 6px;">${purposeLabel}</strong></div>
             <div><span style="color: var(--text-muted); font-size: 0.85rem;">Area Measure:</span> <strong style="color: #fff; margin-left: 6px;">${prop.area} ${unitText}</strong></div>
             <div><span style="color: var(--text-muted); font-size: 0.85rem;">Current Status:</span> <strong style="color: #fff; margin-left: 6px;">${avail}</strong></div>
+            ${prop.parking ? `<div><span style="color: var(--text-muted); font-size: 0.85rem;">🚗 Parking:</span> <strong style="color: #fff; margin-left: 6px;">${escapeDetailHtml(prop.parking)}</strong></div>` : ''}
           </div>
         </div>
 

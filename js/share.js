@@ -167,6 +167,7 @@ const PropertyShare = (() => {
     const configText = bedroomsNum ? `${bedroomsNum} BHK` : '';
 
     const location = String(prop.location || '').trim();
+    const parking = String(prop.parking || '').trim();
     const areaNum = prop.area !== undefined && prop.area !== null && Number(prop.area) > 0
       ? Number(prop.area)
       : null;
@@ -187,10 +188,12 @@ const PropertyShare = (() => {
           })
       : [];
 
-    const price = String(prop.priceDisplay || '').trim() ||
-      (prop.price && Number(prop.price) > 0
-        ? `₹${Number(prop.price).toLocaleString('en-IN')}`
-        : '');
+    const price = (prop.price && Number(prop.price) > 0 && window.PropertyStorage && typeof window.PropertyStorage.formatIndianPrice === 'function')
+      ? window.PropertyStorage.formatIndianPrice(prop.price, isRent ? 'For Rent' : 'For Sale')
+      : (String(prop.priceDisplay || '').trim() ||
+        (prop.price && Number(prop.price) > 0
+          ? `₹${Number(prop.price).toLocaleString('en-IN')}`
+          : ''));
 
     const shareUrl = getShareUrl(prop.id);
     const contactNumber = formatContactNumber(prop.whatsappNumber);
@@ -219,6 +222,7 @@ const PropertyShare = (() => {
     if (rawType) detailLines.push(`• Type: ${rawType}`);
     if (floor) detailLines.push(`• Floor: ${floor}`);
     if (areaNum) detailLines.push(`• Size: ${areaNum.toLocaleString('en-IN')} ${areaUnit}`);
+    if (parking) detailLines.push(`• Parking: ${parking}`);
     if (condition) detailLines.push(`• Condition: ${condition}`);
 
     if (detailLines.length > 0) {

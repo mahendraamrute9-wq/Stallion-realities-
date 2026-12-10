@@ -10,6 +10,59 @@ const PropertyStorage = (() => {
   let hasSyncedFromCloud = false;
   let cloudFetchPromise = null;
 
+  const PARKING_MARKER_PREFIX = '__parking:';
+  const VALID_PARKING_OPTIONS = ['Private Parking', 'Public Parking', 'Not Available'];
+
+  /**
+   * Format numeric price into clean Indian currency display
+   * e.g. 45000 (rent) -> ₹45,000 / month, 5000000 -> ₹50 Lakh, 28500000 -> ₹2.85 Crore
+   */
+  function formatIndianPrice(amount, purposeOrStatus = 'For Sale') {
+    const num = Number(amount);
+    if (!Number.isFinite(num) || num <= 0) {
+      return 'Price on Request';
+    }
+
+    const isRent = String(purposeOrStatus || '').toLowerCase().includes('rent');
+    let formatted = '';
+
+    if (num >= 10000000) {
+      const crores = Number((num / 10000000).toFixed(2));
+      formatted = `₹${crores} Crore`;
+    } else if (num >= 100000) {
+      const lakhs = Number((num / 100000).toFixed(2));
+      formatted = `₹${lakhs} Lakh`;
+    } else {
+      formatted = `₹${Math.round(num).toLocaleString('en-IN')}`;
+    }
+
+    return isRent ? `${formatted} / month` : formatted;
+  }
+
+  function extractParkingAndCleanFeatures(rawFeatures, explicitParking) {
+    let parking = explicitParking ? String(explicitParking).trim() : '';
+    const cleanFeatures = [];
+
+    (Array.isArray(rawFeatures) ? rawFeatures : []).forEach(item => {
+      const text = String(item || '').trim();
+      if (!text) return;
+      if (text.startsWith(PARKING_MARKER_PREFIX)) {
+        if (!parking) {
+          parking = text.slice(PARKING_MARKER_PREFIX.length).trim();
+        }
+      } else {
+        cleanFeatures.push(text);
+      }
+    });
+
+    if (parking && !VALID_PARKING_OPTIONS.includes(parking)) {
+      const matched = VALID_PARKING_OPTIONS.find(opt => opt.toLowerCase() === parking.toLowerCase());
+      parking = matched || parking;
+    }
+
+    return { parking, cleanFeatures };
+  }
+
   /**
    * Normalize property object to ensure all required fields are populated
    */
@@ -25,6 +78,9 @@ const PropertyStorage = (() => {
     const addImages = rawAddImages.length > 0 ? rawAddImages : rawImages.slice(1);
     const images = rawImages.length > 0 ? rawImages : [mainImg, ...addImages];
 
+    const numericPrice = Number(p.price) || 0;
+    const { parking, cleanFeatures } = extractParkingAndCleanFeatures(p.features, p.parking);
+
     return {
       id: p.id || 'stallion-' + Date.now().toString().slice(-6),
       isSample: p.isSample !== undefined ? Boolean(p.isSample) : false,
@@ -34,11 +90,13 @@ const PropertyStorage = (() => {
       purpose: purpose,
       status: status,
       type: p.type || 'House',
-      price: Number(p.price) || 0,
+      price: numericPrice,
       priceDisplay: (() => {
+        if (numericPrice > 0) {
+          return formatIndianPrice(numericPrice, purpose);
+        }
         let pd = (p.priceDisplay || '').trim();
         if (pd.startsWith('?')) pd = '₹' + pd.substring(1).trim();
-        if (!pd && p.price) pd = '₹' + Number(p.price).toLocaleString('en-IN');
         return pd || 'Price on Request';
       })(),
       location: p.location || 'Ahmedabad',
@@ -46,13 +104,14 @@ const PropertyStorage = (() => {
       areaUnit: p.areaUnit || 'sq. ft.',
       bedrooms: p.bedrooms !== undefined && p.bedrooms !== null && p.bedrooms !== '' ? Number(p.bedrooms) : null,
       bathrooms: p.bathrooms !== undefined && p.bathrooms !== null && p.bathrooms !== '' ? Number(p.bathrooms) : null,
+      parking: parking,
       shortDescription: p.shortDescription || p.description || '',
       description: p.description || p.shortDescription || '',
       mainImage: mainImg,
       heroImage: p.heroImage || mainImg,
       additionalImages: addImages,
       images: images,
-      features: Array.isArray(p.features) ? p.features : [],
+      features: cleanFeatures,
       availability: p.availability || 'Available',
       whatsappNumber: (!p.whatsappNumber || p.whatsappNumber.includes('[YOUR')) ? '919925027051' : p.whatsappNumber,
       contactLink: p.contactLink || '',
@@ -81,6 +140,7 @@ const PropertyStorage = (() => {
       areaUnit: row.area_unit,
       bedrooms: row.bedrooms,
       bathrooms: row.bathrooms,
+      parking: row.parking || '',
       shortDescription: row.short_description,
       description: row.description,
       mainImage: row.main_image,
@@ -116,6 +176,7 @@ const PropertyStorage = (() => {
       area_unit: p.areaUnit,
       bedrooms: p.bedrooms,
       bathrooms: p.bathrooms,
+      parking: p.parking,
       short_description: p.shortDescription,
       description: p.description,
       main_image: p.mainImage,
@@ -503,6 +564,7 @@ const PropertyStorage = (() => {
     toUrlBase64,
     fromUrlBase64,
     getPublicPayload,
+    formatIndianPrice,
 
     getPropertyShareUrl(id) {
       if (typeof window === 'undefined') return '';
@@ -567,9 +629,25 @@ if (typeof window !== 'undefined') {
       const propertyRow = toDbPropertyRow(normalized);
       const ownerRow = toDbOwnerRow(normalized);
 
-      const { error: propError } = await client
+      let { error: propError } = await client
         .from('properties')
         .upsert(propertyRow, { onConflict: 'id' });
+
+      // Backward-compatibility: if live DB has not added `parking` column yet, store structured marker in `features` JSONB
+      if (propError && /parking/i.test(propError.message || '')) {
+        const fallbackRow = { ...propertyRow };
+        delete fallbackRow.parking;
+        if (normalized.parking) {
+          fallbackRow.features = [
+            ...(Array.isArray(normalized.features) ? normalized.features : []),
+            `${PARKING_MARKER_PREFIX}${normalized.parking}`
+          ];
+        }
+        const retryRes = await client
+          .from('properties')
+          .upsert(fallbackRow, { onConflict: 'id' });
+        propError = retryRes.error;
+      }
 
       if (propError) {
         return { success: false, message: propError.message || 'Database rejected property write.' };

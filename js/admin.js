@@ -457,12 +457,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateAmenitiesSelectedCount();
   });
 
+  function updatePricePreviewHint() {
+    const previewEl = document.getElementById('pricePreviewHint');
+    if (!previewEl) return;
+    const rawVal = document.getElementById('propPrice')?.value;
+    const purpose = document.getElementById('propPurpose')?.value || 'For Sale';
+    const num = Number(rawVal);
+    if (!rawVal || !Number.isFinite(num) || num <= 0) {
+      previewEl.textContent = 'Enter amount above';
+      return;
+    }
+    const formatted = window.PropertyStorage && typeof window.PropertyStorage.formatIndianPrice === 'function'
+      ? window.PropertyStorage.formatIndianPrice(num, purpose)
+      : `₹${num.toLocaleString('en-IN')}`;
+    previewEl.textContent = formatted;
+  }
+
+  document.getElementById('propPrice')?.addEventListener('input', updatePricePreviewHint);
+  document.getElementById('propPurpose')?.addEventListener('change', updatePricePreviewHint);
+
   function openAddModal() {
     propForm.reset();
     document.getElementById('propId').value = '';
     document.getElementById('modalTitle').textContent = 'Add New Property Listing';
     document.getElementById('propFeatured').checked = true;
+    const parkingEl = document.getElementById('propParking');
+    if (parkingEl) parkingEl.value = '';
     setAmenityCheckboxes([]);
+    updatePricePreviewHint();
     currentMainImage = '';
     currentAdditionalImages = [];
     if (mainPreviewWrap) mainPreviewWrap.style.display = 'none';
@@ -482,15 +504,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('propPurpose').value = prop.purpose || 'For Sale';
     document.getElementById('propType').value = prop.type || 'House';
     document.getElementById('propPrice').value = prop.price || '';
-    document.getElementById('propPriceDisplay').value = prop.priceDisplay || '';
     document.getElementById('propLocation').value = prop.location || '';
     document.getElementById('propArea').value = prop.area || '';
     document.getElementById('propAreaUnit').value = prop.areaUnit || 'sq. ft.';
     document.getElementById('propAvailability').value = prop.availability || 'Available';
     document.getElementById('propBedrooms').value = prop.bedrooms !== null ? prop.bedrooms : '';
     document.getElementById('propBathrooms').value = prop.bathrooms !== null ? prop.bathrooms : '';
+    const parkingEl = document.getElementById('propParking');
+    if (parkingEl) {
+      const validParking = ['Private Parking', 'Public Parking', 'Not Available'].includes(prop.parking)
+        ? prop.parking
+        : '';
+      parkingEl.value = validParking;
+    }
     document.getElementById('propDescription').value = prop.shortDescription || prop.description || '';
     setAmenityCheckboxes(prop.features || []);
+    updatePricePreviewHint();
     document.getElementById('propWhatsapp').value = prop.whatsappNumber && !prop.whatsappNumber.includes('[YOUR') ? prop.whatsappNumber : '';
     document.getElementById('propFeatured').checked = Boolean(prop.featured);
 
@@ -530,13 +559,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const purpose = document.getElementById('propPurpose').value;
     const type = document.getElementById('propType').value;
     const price = Number(document.getElementById('propPrice').value);
-    let priceDisplay = document.getElementById('propPriceDisplay').value.trim();
     const location = document.getElementById('propLocation').value.trim();
     const area = Number(document.getElementById('propArea').value);
     const areaUnit = document.getElementById('propAreaUnit').value;
     const availability = document.getElementById('propAvailability').value;
     const bedrooms = document.getElementById('propBedrooms').value ? Number(document.getElementById('propBedrooms').value) : null;
     const bathrooms = document.getElementById('propBathrooms').value ? Number(document.getElementById('propBathrooms').value) : null;
+    const parking = document.getElementById('propParking').value;
     const description = document.getElementById('propDescription').value.trim();
     const whatsapp = document.getElementById('propWhatsapp').value.trim();
     const featured = document.getElementById('propFeatured').checked;
@@ -547,11 +576,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const ownerEmail = document.getElementById('propOwnerEmail').value.trim();
     const ownerNotes = document.getElementById('propOwnerNotes').value.trim();
 
-    if (!priceDisplay) {
-      priceDisplay = purpose === 'For Rent'
+    const priceDisplay = window.PropertyStorage && typeof window.PropertyStorage.formatIndianPrice === 'function'
+      ? window.PropertyStorage.formatIndianPrice(price, purpose)
+      : (purpose === 'For Rent'
         ? `₹${price.toLocaleString('en-IN')} / month`
-        : `₹${price.toLocaleString('en-IN')}`;
-    }
+        : `₹${price.toLocaleString('en-IN')}`);
 
     const features = getSelectedAmenities();
 
@@ -573,6 +602,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       availability,
       bedrooms,
       bathrooms,
+      parking,
       shortDescription: description,
       description,
       features,

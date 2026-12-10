@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS public.properties (
   images JSONB NOT NULL DEFAULT '[]'::jsonb,
   features JSONB NOT NULL DEFAULT '[]'::jsonb,
   availability TEXT NOT NULL DEFAULT 'Available',
+  parking TEXT NOT NULL DEFAULT '',
   whatsapp_number TEXT NOT NULL DEFAULT '919925027051',
   contact_link TEXT NOT NULL DEFAULT '',
   is_sample BOOLEAN NOT NULL DEFAULT FALSE,
@@ -81,6 +82,9 @@ CREATE TABLE IF NOT EXISTS public.properties (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Ensure parking column exists on pre-existing deployments
+ALTER TABLE public.properties ADD COLUMN IF NOT EXISTS parking TEXT NOT NULL DEFAULT '';
 
 -- 4. CONFIDENTIAL PROPERTY OWNER DETAILS TABLE (ADMIN ONLY)
 CREATE TABLE IF NOT EXISTS public.property_owner_details (
