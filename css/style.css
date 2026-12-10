@@ -1330,6 +1330,14 @@ ul, ol {
   flex-shrink: 0;
 }
 
+.feature-check-item .amenity-emoji {
+  font-size: 1.15rem;
+  line-height: 1;
+  width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
 /* Sticky Enquiry Sidebar */
 .enquiry-sidebar {
   position: sticky;

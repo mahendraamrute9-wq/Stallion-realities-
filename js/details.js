@@ -81,6 +81,39 @@ if (!hasAttachedUpdateListener) {
   });
 }
 
+function getAmenityIcon(featureName) {
+  const key = String(featureName || '').trim().toLowerCase();
+  if (key === 'sofa') return '<span class="amenity-emoji" aria-hidden="true">🛋️</span>';
+  if (key === 'beds' || key === 'double beds') return '<span class="amenity-emoji" aria-hidden="true">🛏️</span>';
+  if (key.includes('wardrobe') || key.includes('cupboard')) return '<span class="amenity-emoji" aria-hidden="true">🚪</span>';
+  if (key.includes('dining table')) return '<span class="amenity-emoji" aria-hidden="true">🍽️</span>';
+  if (key === 'chairs') return '<span class="amenity-emoji" aria-hidden="true">🪑</span>';
+  if (key.includes('television') || key === 'tv') return '<span class="amenity-emoji" aria-hidden="true">📺</span>';
+  if (key.includes('air conditioner') || key === 'ac') return '<span class="amenity-emoji" aria-hidden="true">❄️</span>';
+  if (key.includes('refrigerator') || key.includes('fridge')) return '<span class="amenity-emoji" aria-hidden="true">🧊</span>';
+  if (key.includes('washing machine')) return '<span class="amenity-emoji" aria-hidden="true">🧺</span>';
+  if (key.includes('microwave')) return '<span class="amenity-emoji" aria-hidden="true">⏲️</span>';
+  if (key.includes('water purifier')) return '<span class="amenity-emoji" aria-hidden="true">💧</span>';
+  if (key.includes('geyser')) return '<span class="amenity-emoji" aria-hidden="true">🚿</span>';
+  if (key.includes('exhaust fan')) return '<span class="amenity-emoji" aria-hidden="true">🌬️</span>';
+  if (key.includes('modular kitchen')) return '<span class="amenity-emoji" aria-hidden="true">🍳</span>';
+  if (key === 'fans' || key === 'fan') return '<span class="amenity-emoji" aria-hidden="true">🌀</span>';
+  if (key.includes('gas stove')) return '<span class="amenity-emoji" aria-hidden="true">🔥</span>';
+  if (key.includes('ro water')) return '<span class="amenity-emoji" aria-hidden="true">🚰</span>';
+  if (key.includes('curtains')) return '<span class="amenity-emoji" aria-hidden="true">🪟</span>';
+  if (key.includes('dressing table')) return '<span class="amenity-emoji" aria-hidden="true">🪞</span>';
+  return '<svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
+}
+
+function escapeDetailHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderDetailsHTML(container, prop) {
   const purposeLabel = prop.purpose || (prop.status === 'rent' ? 'For Rent' : 'For Sale');
   const purposeClass = purposeLabel.toLowerCase().includes('rent') ? 'badge-status-rent' : 'badge-status-sale';
@@ -103,10 +136,21 @@ function renderDetailsHTML(container, prop) {
     </div>
   `).join('');
 
-  const featuresHTML = (prop.features || []).map(feat => `
+  const seenFeatures = new Set();
+  const uniqueFeatures = (Array.isArray(prop.features) ? prop.features : [])
+    .map(f => String(f || '').trim())
+    .filter(f => {
+      if (!f) return false;
+      const lower = f.toLowerCase();
+      if (seenFeatures.has(lower)) return false;
+      seenFeatures.add(lower);
+      return true;
+    });
+
+  const featuresHTML = uniqueFeatures.map(feat => `
     <div class="feature-check-item">
-      <svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-      <span>${feat}</span>
+      ${getAmenityIcon(feat)}
+      <span>${escapeDetailHtml(feat)}</span>
     </div>
   `).join('');
 
@@ -203,7 +247,7 @@ function renderDetailsHTML(container, prop) {
             </div>
             <div class="details-spec-text">
               <span>Bathrooms</span>
-              <strong>${prop.bathrooms ? prop.bathrooms + ' Fitted' : 'N/A'}</strong>
+              <strong>${(prop.bathrooms !== null && prop.bathrooms !== undefined && prop.bathrooms !== '') ? prop.bathrooms : 'N/A'}</strong>
             </div>
           </div>
 
@@ -233,6 +277,7 @@ function renderDetailsHTML(container, prop) {
           </div>
         </div>
 
+        ${uniqueFeatures.length > 0 ? `
         <!-- Key Features & Amenities -->
         <div class="details-content-block">
           <h2 class="details-block-title">Features &amp; Highlights</h2>
@@ -240,6 +285,7 @@ function renderDetailsHTML(container, prop) {
             ${featuresHTML}
           </div>
         </div>
+        ` : ''}
       </div>
 
       <!-- Right Column: Sticky Contact & Enquiry Sidebar -->

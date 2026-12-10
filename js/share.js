@@ -157,6 +157,13 @@ const PropertyShare = (() => {
       Number(prop.bedrooms) > 0
         ? Number(prop.bedrooms)
         : null;
+    const bathroomsNum =
+      prop.bathrooms !== undefined &&
+      prop.bathrooms !== null &&
+      prop.bathrooms !== '' &&
+      Number(prop.bathrooms) > 0
+        ? Number(prop.bathrooms)
+        : null;
     const configText = bedroomsNum ? `${bedroomsNum} BHK` : '';
 
     const location = String(prop.location || '').trim();
@@ -167,8 +174,17 @@ const PropertyShare = (() => {
     const floor = extractFloor(prop);
     const condition = extractCondition(prop);
 
+    const seenAmenities = new Set();
     const amenities = Array.isArray(prop.features)
-      ? prop.features.map((f) => String(f || '').trim()).filter(Boolean)
+      ? prop.features
+          .map((f) => String(f || '').trim())
+          .filter((f) => {
+            if (!f) return false;
+            const lower = f.toLowerCase();
+            if (seenAmenities.has(lower)) return false;
+            seenAmenities.add(lower);
+            return true;
+          })
       : [];
 
     const price = String(prop.priceDisplay || '').trim() ||
@@ -199,6 +215,7 @@ const PropertyShare = (() => {
     // 3. Property Details
     const detailLines = [];
     if (configText) detailLines.push(`• Configuration: ${configText}`);
+    if (bathroomsNum) detailLines.push(`• Bathrooms: ${bathroomsNum}`);
     if (rawType) detailLines.push(`• Type: ${rawType}`);
     if (floor) detailLines.push(`• Floor: ${floor}`);
     if (areaNum) detailLines.push(`• Size: ${areaNum.toLocaleString('en-IN')} ${areaUnit}`);

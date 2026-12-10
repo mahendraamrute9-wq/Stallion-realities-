@@ -510,12 +510,111 @@
       justify-content: center;
     }
 
+    /* Categorized Amenities Checkboxes */
+    .amenities-wrapper {
+      background: rgba(10, 15, 29, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    .amenities-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .amenities-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .amenities-count-pill {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--gold-light);
+      background: rgba(212, 175, 55, 0.12);
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .amenity-category {
+      margin-bottom: 14px;
+    }
+
+    .amenity-category:last-of-type {
+      margin-bottom: 12px;
+    }
+
+    .amenity-category-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--gold-primary);
+      margin-bottom: 8px;
+    }
+
+    .amenities-checkbox-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .amenity-checkbox-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      transition: all var(--transition-fast);
+      user-select: none;
+    }
+
+    .amenity-checkbox-item:hover {
+      border-color: var(--gold-border);
+      background: rgba(212, 175, 55, 0.06);
+      color: #fff;
+    }
+
+    .amenity-checkbox-item input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--gold-primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .amenity-checkbox-item:has(input:checked) {
+      border-color: var(--gold-primary);
+      background: rgba(212, 175, 55, 0.12);
+      color: #fff;
+      font-weight: 600;
+    }
+
     @media (max-width: 992px) {
       .metrics-grid {
         grid-template-columns: repeat(2, 1fr);
       }
       .form-grid-3 {
         grid-template-columns: 1fr;
+      }
+      .amenities-checkbox-grid {
+        grid-template-columns: repeat(2, 1fr);
       }
     }
 
@@ -524,6 +623,9 @@
         grid-template-columns: 1fr;
       }
       .form-grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .amenities-checkbox-grid {
         grid-template-columns: 1fr;
       }
       .admin-toolbar {
@@ -834,11 +936,66 @@
           <textarea id="propDescription" class="form-input" rows="3" placeholder="Provide a summary of the property highlights, views, and surroundings..." required></textarea>
         </div>
 
-        <!-- Features -->
-        <div class="form-field" style="margin-bottom: 20px;">
-          <label for="propFeatures" style="font-size: 0.85rem; font-weight: 600; color: var(--gold-light); margin-bottom: 6px; display: block;">Features & Amenities (Comma Separated)</label>
-          <input type="text" id="propFeatures" class="form-input" placeholder="e.g. 24/7 Security, Private Pool, Covered Parking, Power Backup" />
-          <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; display: block;">Separate each feature with a comma (e.g. Covered Parking, Garden, Road Facing)</span>
+        <!-- Furniture & Amenities Checkboxes -->
+        <div class="amenities-wrapper">
+          <div class="amenities-header-bar">
+            <div>
+              <label style="font-size: 0.92rem; font-weight: 700; color: var(--gold-light); display: block;">Furniture &amp; Amenities</label>
+              <span style="font-size: 0.76rem; color: var(--text-muted);">Select only the amenities available for this property</span>
+            </div>
+            <div class="amenities-actions">
+              <span id="amenitiesSelectedCount" class="amenities-count-pill">0 selected</span>
+              <button type="button" id="selectAllAmenitiesBtn" class="btn btn-secondary btn-sm" style="padding: 5px 10px; font-size: 0.76rem;">Select All</button>
+              <button type="button" id="clearAllAmenitiesBtn" class="btn btn-secondary btn-sm" style="padding: 5px 10px; font-size: 0.76rem;">Clear All</button>
+            </div>
+          </div>
+
+          <!-- Category 1: Furniture -->
+          <div class="amenity-category">
+            <div class="amenity-category-title">Furniture</div>
+            <div class="amenities-checkbox-grid">
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Sofa" /><span>Sofa</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Beds" /><span>Beds</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Double Beds" /><span>Double Beds</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Wardrobe / Cupboard" /><span>Wardrobe / Cupboard</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Dining Table" /><span>Dining Table</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Chairs" /><span>Chairs</span></label>
+            </div>
+          </div>
+
+          <!-- Category 2: Electronics & Appliances -->
+          <div class="amenity-category">
+            <div class="amenity-category-title">Electronics &amp; Appliances</div>
+            <div class="amenities-checkbox-grid">
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Television (TV)" /><span>Television (TV)</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Air Conditioner (AC)" /><span>Air Conditioner (AC)</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Refrigerator / Fridge" /><span>Refrigerator / Fridge</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Washing Machine" /><span>Washing Machine</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Microwave" /><span>Microwave</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Water Purifier" /><span>Water Purifier</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Geyser" /><span>Geyser</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Exhaust Fan" /><span>Exhaust Fan</span></label>
+            </div>
+          </div>
+
+          <!-- Category 3: Other Features -->
+          <div class="amenity-category">
+            <div class="amenity-category-title">Other Features</div>
+            <div class="amenities-checkbox-grid">
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Modular Kitchen" /><span>Modular Kitchen</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Fans" /><span>Fans</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Gas Stove" /><span>Gas Stove</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="RO Water" /><span>RO Water</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Curtains" /><span>Curtains</span></label>
+              <label class="amenity-checkbox-item"><input type="checkbox" class="amenity-checkbox" value="Dressing Table" /><span>Dressing Table</span></label>
+            </div>
+          </div>
+
+          <!-- Optional Custom Features for Legacy / Extra Highlights -->
+          <div class="form-field" style="margin-top: 10px;">
+            <label for="propCustomFeatures" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; display: block;">Additional Highlights (Optional, Comma Separated)</label>
+            <input type="text" id="propCustomFeatures" class="form-input" placeholder="e.g. Covered Car Parking, 24/7 Security, Garden" style="padding: 8px 12px; font-size: 0.85rem;" />
+          </div>
         </div>
 
         <!-- Main Property Image Upload & URL -->

@@ -346,11 +346,123 @@ document.addEventListener('DOMContentLoaded', async () => {
   /* ==========================================================================
      MODAL CONTROLS: ADD / EDIT
      ========================================================================== */
+  const AMENITY_ALIASES = {
+    'television': 'Television (TV)',
+    'tv': 'Television (TV)',
+    'television (tv)': 'Television (TV)',
+    'air conditioner': 'Air Conditioner (AC)',
+    'ac': 'Air Conditioner (AC)',
+    'air conditioner (ac)': 'Air Conditioner (AC)',
+    'refrigerator': 'Refrigerator / Fridge',
+    'fridge': 'Refrigerator / Fridge',
+    'refrigerator / fridge': 'Refrigerator / Fridge',
+    'wardrobe': 'Wardrobe / Cupboard',
+    'cupboard': 'Wardrobe / Cupboard',
+    'wardrobe / cupboard': 'Wardrobe / Cupboard',
+    'bed': 'Beds',
+    'beds': 'Beds',
+    'double bed': 'Double Beds',
+    'double beds': 'Double Beds',
+    'chair': 'Chairs',
+    'chairs': 'Chairs',
+    'fan': 'Fans',
+    'fans': 'Fans'
+  };
+
+  function getAmenityCheckboxes() {
+    return Array.from(document.querySelectorAll('.amenity-checkbox'));
+  }
+
+  function updateAmenitiesSelectedCount() {
+    const countEl = document.getElementById('amenitiesSelectedCount');
+    if (!countEl) return;
+    const checkedCount = getAmenityCheckboxes().filter(cb => cb.checked).length;
+    countEl.textContent = `${checkedCount} selected`;
+  }
+
+  function setAmenityCheckboxes(featuresList = []) {
+    const checkboxes = getAmenityCheckboxes();
+    checkboxes.forEach(cb => { cb.checked = false; });
+
+    const valueByLower = new Map();
+    checkboxes.forEach(cb => valueByLower.set(cb.value.toLowerCase(), cb));
+
+    const customFeatures = [];
+    const seenCustom = new Set();
+
+    (Array.isArray(featuresList) ? featuresList : []).forEach(rawItem => {
+      const item = String(rawItem || '').trim();
+      if (!item) return;
+      const lower = item.toLowerCase();
+      const canonical = AMENITY_ALIASES[lower] || item;
+      const matchedCb = valueByLower.get(canonical.toLowerCase()) || valueByLower.get(lower);
+
+      if (matchedCb) {
+        matchedCb.checked = true;
+      } else if (!seenCustom.has(lower)) {
+        seenCustom.add(lower);
+        customFeatures.push(item);
+      }
+    });
+
+    const customInput = document.getElementById('propCustomFeatures');
+    if (customInput) {
+      customInput.value = customFeatures.join(', ');
+    }
+    updateAmenitiesSelectedCount();
+  }
+
+  function getSelectedAmenities() {
+    const result = [];
+    const seen = new Set();
+
+    getAmenityCheckboxes().forEach(cb => {
+      if (cb.checked) {
+        const val = cb.value.trim();
+        const lower = val.toLowerCase();
+        if (val && !seen.has(lower)) {
+          seen.add(lower);
+          result.push(val);
+        }
+      }
+    });
+
+    const customRaw = document.getElementById('propCustomFeatures')?.value || '';
+    customRaw
+      .split(',')
+      .map(f => f.trim())
+      .filter(f => f.length > 0)
+      .forEach(item => {
+        const lower = item.toLowerCase();
+        if (!seen.has(lower)) {
+          seen.add(lower);
+          result.push(item);
+        }
+      });
+
+    return result;
+  }
+
+  getAmenityCheckboxes().forEach(cb => {
+    cb.addEventListener('change', updateAmenitiesSelectedCount);
+  });
+
+  document.getElementById('selectAllAmenitiesBtn')?.addEventListener('click', () => {
+    getAmenityCheckboxes().forEach(cb => { cb.checked = true; });
+    updateAmenitiesSelectedCount();
+  });
+
+  document.getElementById('clearAllAmenitiesBtn')?.addEventListener('click', () => {
+    getAmenityCheckboxes().forEach(cb => { cb.checked = false; });
+    updateAmenitiesSelectedCount();
+  });
+
   function openAddModal() {
     propForm.reset();
     document.getElementById('propId').value = '';
     document.getElementById('modalTitle').textContent = 'Add New Property Listing';
     document.getElementById('propFeatured').checked = true;
+    setAmenityCheckboxes([]);
     currentMainImage = '';
     currentAdditionalImages = [];
     if (mainPreviewWrap) mainPreviewWrap.style.display = 'none';
@@ -378,7 +490,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('propBedrooms').value = prop.bedrooms !== null ? prop.bedrooms : '';
     document.getElementById('propBathrooms').value = prop.bathrooms !== null ? prop.bathrooms : '';
     document.getElementById('propDescription').value = prop.shortDescription || prop.description || '';
-    document.getElementById('propFeatures').value = (prop.features || []).join(', ');
+    setAmenityCheckboxes(prop.features || []);
     document.getElementById('propWhatsapp').value = prop.whatsappNumber && !prop.whatsappNumber.includes('[YOUR') ? prop.whatsappNumber : '';
     document.getElementById('propFeatured').checked = Boolean(prop.featured);
 
@@ -426,7 +538,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const bedrooms = document.getElementById('propBedrooms').value ? Number(document.getElementById('propBedrooms').value) : null;
     const bathrooms = document.getElementById('propBathrooms').value ? Number(document.getElementById('propBathrooms').value) : null;
     const description = document.getElementById('propDescription').value.trim();
-    const featuresRaw = document.getElementById('propFeatures').value;
     const whatsapp = document.getElementById('propWhatsapp').value.trim();
     const featured = document.getElementById('propFeatured').checked;
     const existingId = document.getElementById('propId').value.trim();
@@ -442,10 +553,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         : `₹${price.toLocaleString('en-IN')}`;
     }
 
-    const features = featuresRaw
-      .split(',')
-      .map(f => f.trim())
-      .filter(f => f.length > 0);
+    const features = getSelectedAmenities();
 
     const mainImg = currentMainImage || 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80';
     const allImages = [mainImg, ...currentAdditionalImages];

@@ -103,7 +103,7 @@ function renderPropertyCard(prop) {
   // Format specs
   const unitText = prop.areaUnit || 'sq. ft.';
   const bedText = prop.bedrooms ? `${prop.bedrooms} Beds` : (isHouseOrApartment ? 'Studio' : 'N/A');
-  const bathText = prop.bathrooms ? `${prop.bathrooms} Baths` : 'N/A';
+  const bathText = (prop.bathrooms !== null && prop.bathrooms !== undefined && prop.bathrooms !== '') ? `${prop.bathrooms}` : 'N/A';
   const isDemo = prop.isSample !== undefined ? prop.isSample : prop.isDemo;
 
   return `
